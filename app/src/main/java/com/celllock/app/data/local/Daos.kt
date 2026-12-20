@@ -1,0 +1,230 @@
+package com.celllock.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DailyTaskDao {
+    @Query("SELECT * FROM daily_tasks ORDER BY orderIndex ASC, id ASC")
+    fun observeAll(): Flow<List<DailyTaskEntity>>
+
+    @Query("SELECT * FROM daily_tasks WHERE isEnabled = 1 ORDER BY orderIndex ASC, id ASC")
+    suspend fun getEnabled(): List<DailyTaskEntity>
+
+    @Query("SELECT COUNT(*) FROM daily_tasks")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(tasks: List<DailyTaskEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(task: DailyTaskEntity): Long
+
+    @Update
+    suspend fun update(task: DailyTaskEntity): Int
+
+    @Query("DELETE FROM daily_tasks WHERE id = :taskId")
+    suspend fun deleteById(taskId: Long)
+
+    @Query("UPDATE daily_tasks SET orderIndex = :orderIndex WHERE id = :taskId")
+    suspend fun updateOrder(taskId: Long, orderIndex: Int)
+
+    @Query("SELECT * FROM daily_task_completions WHERE dateKey = :dateKey")
+    fun observeCompletionsForDate(dateKey: String): Flow<List<DailyTaskCompletionEntity>>
+
+    @Query("SELECT * FROM daily_task_completions WHERE dateKey = :dateKey")
+    suspend fun getCompletionsForDate(dateKey: String): List<DailyTaskCompletionEntity>
+
+    @Query("SELECT * FROM daily_task_completions WHERE taskId = :taskId AND dateKey = :dateKey LIMIT 1")
+    suspend fun getCompletion(taskId: Long, dateKey: String): DailyTaskCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCompletion(completion: DailyTaskCompletionEntity)
+
+    @Query("DELETE FROM daily_task_completions WHERE taskId = :taskId AND dateKey = :dateKey")
+    suspend fun deleteCompletion(taskId: Long, dateKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertXpClaimIgnore(claim: DailyTaskXpClaimEntity): Long
+
+    @Query("SELECT * FROM daily_tasks WHERE isWeighInTask = 1 LIMIT 1")
+    suspend fun getWeighInTask(): DailyTaskEntity?
+}
+
+@Dao
+interface GateMessageDao {
+    @Query("SELECT * FROM gate_messages ORDER BY orderIndex ASC, id ASC")
+    fun observeAll(): Flow<List<GateMessageEntity>>
+
+    @Query("SELECT * FROM gate_messages WHERE isEnabled = 1 ORDER BY orderIndex ASC, id ASC")
+    suspend fun getEnabled(): List<GateMessageEntity>
+
+    @Query("SELECT COUNT(*) FROM gate_messages")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(messages: List<GateMessageEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(message: GateMessageEntity): Long
+
+    @Update
+    suspend fun update(message: GateMessageEntity): Int
+
+    @Query("DELETE FROM gate_messages WHERE id = :messageId")
+    suspend fun deleteById(messageId: Long)
+
+    @Query("UPDATE gate_messages SET orderIndex = :orderIndex WHERE id = :messageId")
+    suspend fun updateOrder(messageId: Long, orderIndex: Int)
+}
+
+@Dao
+interface LockedAppDao {
+    @Query("SELECT * FROM locked_apps ORDER BY appName ASC")
+    fun observeAll(): Flow<List<LockedAppEntity>>
+
+    @Query("SELECT * FROM locked_apps WHERE packageName = :packageName LIMIT 1")
+    suspend fun getByPackage(packageName: String): LockedAppEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(app: LockedAppEntity)
+
+    @Query("DELETE FROM locked_apps WHERE packageName = :packageName")
+    suspend fun deleteByPackage(packageName: String)
+
+    @Query("UPDATE locked_apps SET isEnabled = :enabled WHERE packageName = :packageName")
+    suspend fun setEnabled(packageName: String, enabled: Boolean)
+
+    @Query(
+        "UPDATE locked_apps SET sessionLimitMinutes = :sessionLimitMinutes, " +
+            "dailyLimitMinutes = :dailyLimitMinutes WHERE packageName = :packageName"
+    )
+    suspend fun updateLimits(packageName: String, sessionLimitMinutes: Int, dailyLimitMinutes: Int)
+
+    @Query("SELECT * FROM daily_app_usage WHERE dateKey = :dateKey")
+    fun observeUsageForDate(dateKey: String): Flow<List<DailyAppUsageEntity>>
+
+    @Query("SELECT * FROM daily_app_usage WHERE packageName = :packageName AND dateKey = :dateKey LIMIT 1")
+    suspend fun getUsage(packageName: String, dateKey: String): DailyAppUsageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUsage(usage: DailyAppUsageEntity)
+
+    @Query("DELETE FROM daily_app_usage WHERE packageName = :packageName")
+    suspend fun deleteUsageForPackage(packageName: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSessionLog(log: AppSessionLogEntity)
+
+    @Query(
+        "SELECT MAX(startedAtMillis) FROM app_session_logs " +
+            "WHERE packageName = :packageName AND resisted = 1 AND xpAwarded = 1"
+    )
+    suspend fun getLastRewardedResistMillis(packageName: String): Long?
+
+    @Query(
+        "SELECT COUNT(*) FROM app_session_logs " +
+            "WHERE dateKey = :dateKey AND resisted = 1 AND xpAwarded = 1"
+    )
+    suspend fun countRewardedResistsForDate(dateKey: String): Int
+}
+
+@Dao
+interface GateConfigDao {
+    @Query("SELECT * FROM gate_config WHERE id = 1 LIMIT 1")
+    fun observe(): Flow<GateConfigEntity?>
+
+    @Query("SELECT * FROM gate_config WHERE id = 1 LIMIT 1")
+    suspend fun get(): GateConfigEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(config: GateConfigEntity)
+}
+
+@Dao
+interface GamificationDao {
+    @Query("SELECT * FROM user_progress WHERE id = 1 LIMIT 1")
+    fun observeProgress(): Flow<UserProgressEntity?>
+
+    @Query("SELECT * FROM user_progress WHERE id = 1 LIMIT 1")
+    suspend fun getProgress(): UserProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProgress(progress: UserProgressEntity)
+
+    @Query("SELECT * FROM achievements ORDER BY isUnlocked DESC, xpBonus ASC, id ASC")
+    fun observeAchievements(): Flow<List<AchievementEntity>>
+
+    @Query("SELECT * FROM achievements")
+    suspend fun getAchievements(): List<AchievementEntity>
+
+    @Query("SELECT COUNT(*) FROM achievements")
+    suspend fun countAchievements(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAchievementsIgnore(achievements: List<AchievementEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAchievements(achievements: List<AchievementEntity>)
+}
+
+@Dao
+interface ScaleDao {
+    @Query("SELECT * FROM body_profile WHERE id = 1 LIMIT 1")
+    fun observeProfile(): Flow<BodyProfileEntity?>
+
+    @Query("SELECT * FROM body_profile WHERE id = 1 LIMIT 1")
+    suspend fun getProfile(): BodyProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfile(profile: BodyProfileEntity)
+
+    @Query("SELECT * FROM weight_records ORDER BY timestampMillis DESC")
+    fun observeWeightRecords(): Flow<List<WeightRecordEntity>>
+
+    @Query("SELECT * FROM weight_records ORDER BY timestampMillis DESC LIMIT :limit")
+    suspend fun getRecentWeightRecords(limit: Int): List<WeightRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertWeightRecord(record: WeightRecordEntity): Long
+
+    @Query("DELETE FROM weight_records WHERE id = :recordId")
+    suspend fun deleteWeightRecord(recordId: Long)
+
+    @Query("SELECT COUNT(*) FROM weight_records WHERE dateKey = :dateKey")
+    suspend fun countForDate(dateKey: String): Int
+}
+
+@Dao
+interface AiCoachDao {
+    @Query("SELECT * FROM ai_coach_config WHERE id = 1 LIMIT 1")
+    fun observeConfig(): Flow<AiCoachConfigEntity?>
+
+    @Query("SELECT * FROM ai_coach_config WHERE id = 1 LIMIT 1")
+    suspend fun getConfig(): AiCoachConfigEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConfig(config: AiCoachConfigEntity)
+
+    @Query("SELECT * FROM ai_coach_insights ORDER BY timestampMillis DESC LIMIT 1")
+    fun observeLatestInsight(): Flow<AiCoachInsightEntity?>
+
+    @Query("SELECT * FROM ai_coach_insights ORDER BY timestampMillis DESC LIMIT 1")
+    suspend fun getLatestInsight(): AiCoachInsightEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInsight(insight: AiCoachInsightEntity): Long
+
+    @Query("SELECT * FROM coach_chat_messages ORDER BY timestampMillis ASC, id ASC")
+    fun observeChatMessages(): Flow<List<CoachChatMessageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChatMessage(message: CoachChatMessageEntity): Long
+
+    @Query("DELETE FROM coach_chat_messages")
+    suspend fun clearChat()
+}

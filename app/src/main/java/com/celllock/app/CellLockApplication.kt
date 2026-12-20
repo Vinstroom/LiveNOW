@@ -1,0 +1,92 @@
+package com.celllock.app
+
+import android.app.Application
+import android.content.Context
+import com.celllock.app.data.local.CellLockDatabase
+import com.celllock.app.data.local.DatabaseSeeder
+import com.celllock.app.data.repository.AiCoachRepositoryImpl
+import com.celllock.app.data.repository.DailyTaskRepositoryImpl
+import com.celllock.app.data.repository.GamificationRepositoryImpl
+import com.celllock.app.data.repository.GateConfigRepositoryImpl
+import com.celllock.app.data.repository.GateMessageRepositoryImpl
+import com.celllock.app.data.repository.LockedAppRepositoryImpl
+import com.celllock.app.data.repository.ScaleRepositoryImpl
+import com.celllock.app.domain.AppContainer
+import com.celllock.app.domain.CellLockAppProvider
+import com.celllock.app.domain.SessionStateProvider
+import com.celllock.app.domain.repository.AiCoachRepository
+import com.celllock.app.domain.repository.DailyTaskRepository
+import com.celllock.app.domain.repository.GamificationRepository
+import com.celllock.app.domain.repository.GateConfigRepository
+import com.celllock.app.domain.repository.GateMessageRepository
+import com.celllock.app.domain.repository.LockedAppRepository
+import com.celllock.app.domain.repository.ScaleRepository
+import com.celllock.app.enforcement.SessionCoordinator
+import com.celllock.app.ui.components.CelebrationSoundPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class DefaultAppContainer(context: Context) : AppContainer {
+    private val appContext = context.applicationContext
+
+    val database: CellLockDatabase by lazy {
+        CellLockDatabase.getInstance(appContext)
+    }
+
+    override val taskRepository: DailyTaskRepository by lazy {
+        DailyTaskRepositoryImpl(database)
+    }
+
+    override val messageRepository: GateMessageRepository by lazy {
+        GateMessageRepositoryImpl(database)
+    }
+
+    override val lockedAppRepository: LockedAppRepository by lazy {
+        LockedAppRepositoryImpl(database)
+    }
+
+    override val gateConfigRepository: GateConfigRepository by lazy {
+        GateConfigRepositoryImpl(database)
+    }
+
+    override val gamificationRepository: GamificationRepository by lazy {
+        GamificationRepositoryImpl(database)
+    }
+
+    override val scaleRepository: ScaleRepository by lazy {
+        ScaleRepositoryImpl(database)
+    }
+
+    override val aiCoachRepository: AiCoachRepository by lazy {
+        AiCoachRepositoryImpl(database)
+    }
+
+    override val sessionCoordinator: SessionStateProvider by lazy {
+        SessionCoordinator(
+            context = appContext,
+            lockedAppRepository = lockedAppRepository,
+            gamificationRepository = gamificationRepository
+        )
+    }
+}
+
+class CellLockApplication : Application(), CellLockAppProvider {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val defaultContainer: DefaultAppContainer by lazy {
+        DefaultAppContainer(this)
+    }
+
+    override val appContainer: AppContainer
+        get() = defaultContainer
+
+    override fun onCreate() {
+        super.onCreate()
+        CelebrationSoundPlayer.warmUp(this)
+        applicationScope.launch {
+            DatabaseSeeder.seedIfEmpty(defaultContainer.database)
+        }
+    }
+}

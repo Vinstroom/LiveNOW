@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cell Lock</string>
+    <string name="accessibility_service_description">Cell Lock detecta cuando abrís una aplicación bloqueada para mostrar tu compuerta de enfoque, tus tareas diarias y controlar el tiempo de uso.</string>
+    <string name="notification_channel_session_name">Sesión de enfoque activa</string>
+    <string name="notification_channel_session_desc">Muestra el tiempo restante de tu sesión y del límite diario para la app desbloqueada.</string>
+    <string name="notification_channel_alerts_name">Alertas de Cell Lock</string>
+    <string name="notification_channel_alerts_desc">Avisos cuando se termina el tiempo de una sesión o se alcanza el límite diario.</string>
+</resources>

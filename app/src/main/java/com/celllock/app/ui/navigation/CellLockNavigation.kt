@@ -1,0 +1,793 @@
+package com.celllock.app.ui.navigation
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.celllock.app.domain.model.LockedApp
+import com.celllock.app.enforcement.LockGateActivity
+import com.celllock.app.ui.components.AsciiSkyBackdrop
+import com.celllock.app.ui.components.BrandPill
+import com.celllock.app.ui.components.CellLockMark
+import com.celllock.app.ui.components.HairlineDivider
+import com.celllock.app.ui.components.MiniProgressRing
+import com.celllock.app.ui.components.SlashTag
+import com.celllock.app.ui.components.formatMinutesShort
+import com.celllock.app.ui.screens.AppsScreen
+import com.celllock.app.ui.screens.CoachScreen
+import com.celllock.app.ui.screens.HomeScreen
+import com.celllock.app.ui.screens.MessagesScreen
+import com.celllock.app.ui.screens.ScaleScreen
+import com.celllock.app.ui.screens.SettingsScreen
+import com.celllock.app.ui.screens.TasksScreen
+import com.celllock.app.ui.theme.BrandVermilion
+import com.celllock.app.ui.theme.Hairline
+import com.celllock.app.ui.theme.InkMuted
+import com.celllock.app.ui.theme.InkPrimary
+import com.celllock.app.ui.theme.InkSecondary
+import com.celllock.app.ui.theme.MonoFont
+import com.celllock.app.ui.theme.PaperHover
+import com.celllock.app.ui.theme.PaperSubtle
+import com.celllock.app.ui.theme.PaperWhite
+import com.celllock.app.ui.theme.StatusLiveGreen
+import com.celllock.app.ui.viewmodel.AppsViewModel
+import com.celllock.app.ui.viewmodel.CoachViewModel
+import com.celllock.app.ui.viewmodel.HomeViewModel
+import com.celllock.app.ui.viewmodel.MessagesViewModel
+import com.celllock.app.ui.viewmodel.ScaleViewModel
+import com.celllock.app.ui.viewmodel.SettingsViewModel
+import com.celllock.app.ui.viewmodel.TasksViewModel
+import kotlinx.coroutines.launch
+
+enum class CellLockDestination(
+    val route: String,
+    val title: String
+) {
+    HOME(route = "home", title = "Inicio"),
+    COACH(route = "coach", title = "Coach IA"),
+    SCALE(route = "scale", title = "Balanza OKOK"),
+    TASKS(route = "tasks", title = "Tareas diarias"),
+    MESSAGES(route = "messages", title = "Mensajes"),
+    APPS(route = "apps", title = "Apps protegidas"),
+    SETTINGS(route = "settings", title = "Seguridad y acceso")
+}
+
+@Composable
+fun CellLockAppScaffold(
+    homeViewModel: HomeViewModel,
+    tasksViewModel: TasksViewModel,
+    messagesViewModel: MessagesViewModel,
+    appsViewModel: AppsViewModel,
+    scaleViewModel: ScaleViewModel,
+    coachViewModel: CoachViewModel,
+    settingsViewModel: SettingsViewModel,
+    onRequestNotificationPermission: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: CellLockDestination.HOME.route
+    val currentDestination = CellLockDestination.entries.find { it.route == currentRoute }
+        ?: CellLockDestination.HOME
+
+    val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val messagesState by messagesViewModel.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+    var addTaskTrigger by remember { mutableIntStateOf(0) }
+    var addMessageTrigger by remember { mutableIntStateOf(0) }
+
+    fun navigateTo(destination: CellLockDestination) {
+        scope.launch { drawerState.close() }
+        if (currentRoute == destination.route) return
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    fun launchDemoGate() {
+        scope.launch { drawerState.close() }
+        context.startActivity(LockGateActivity.createDemoIntent(context))
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AsciiSkyBackdrop()
+
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            scrimColor = Color(0x280F172A),
+            drawerContent = {
+                GroveSideMenu(
+                    currentDestination = currentDestination,
+                    completedTasks = homeState.completedTasksTodayCount,
+                    totalEnabledTasks = homeState.enabledTasks.size,
+                    activeMessagesCount = messagesState.messages.count { it.isEnabled },
+                    protectedApps = homeState.lockedApps.filter { it.isEnabled },
+                    latestWeightKg = homeState.latestWeight?.weightKg,
+                    hasPassword = settingsState.hasPasswordConfigured && settingsState.config.isPasswordEnabled,
+                    passwordRepeats = settingsState.config.passwordRepeatCount,
+                    permissionsMissing = !homeState.permissionStatus.allCorePermissionsGranted,
+                    level = homeState.progress.level,
+                    xp = homeState.progress.xp,
+                    streakDays = homeState.progress.currentStreakDays,
+                    mascotName = homeState.aiConfig.mascotName.ifBlank { "Bit" },
+                    onNavigate = ::navigateTo,
+                    onLaunchDemo = ::launchDemoGate,
+                    onCloseDrawer = { scope.launch { drawerState.close() } }
+                )
+            }
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = RoundedCornerShape(24.dp),
+                        ambientColor = Color(0x220F172A),
+                        spotColor = Color(0x260F172A)
+                    ),
+                shape = RoundedCornerShape(24.dp),
+                color = PaperWhite
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { scope.launch { drawerState.open() } },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Menu,
+                                contentDescription = "Abrir menú",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        Text(
+                            text = currentDestination.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = InkPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        when (currentDestination) {
+                            CellLockDestination.HOME -> {
+                                TopBarPillAction(
+                                    label = "Probar",
+                                    icon = Icons.Outlined.PlayArrow,
+                                    onClick = ::launchDemoGate
+                                )
+                            }
+
+                            CellLockDestination.TASKS -> {
+                                TopBarPillAction(
+                                    label = "+ Nueva",
+                                    icon = null,
+                                    onClick = { addTaskTrigger += 1 }
+                                )
+                            }
+
+                            CellLockDestination.MESSAGES -> {
+                                TopBarPillAction(
+                                    label = "+ Nuevo",
+                                    icon = null,
+                                    onClick = { addMessageTrigger += 1 }
+                                )
+                            }
+
+                            else -> Unit
+                        }
+                    }
+
+                    HairlineDivider()
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = CellLockDestination.HOME.route,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        composable(CellLockDestination.HOME.route) {
+                            HomeScreen(
+                                viewModel = homeViewModel,
+                                onNavigateToTasks = { navigateTo(CellLockDestination.TASKS) },
+                                onNavigateToApps = { navigateTo(CellLockDestination.APPS) },
+                                onNavigateToScale = { navigateTo(CellLockDestination.SCALE) },
+                                onNavigateToCoach = { navigateTo(CellLockDestination.COACH) },
+                                onNavigateToSettings = { navigateTo(CellLockDestination.SETTINGS) }
+                            )
+                        }
+                        composable(CellLockDestination.COACH.route) {
+                            CoachScreen(viewModel = coachViewModel)
+                        }
+                        composable(CellLockDestination.SCALE.route) {
+                            ScaleScreen(viewModel = scaleViewModel)
+                        }
+                        composable(CellLockDestination.TASKS.route) {
+                            TasksScreen(
+                                viewModel = tasksViewModel,
+                                addTrigger = addTaskTrigger
+                            )
+                        }
+                        composable(CellLockDestination.MESSAGES.route) {
+                            MessagesScreen(
+                                viewModel = messagesViewModel,
+                                addTrigger = addMessageTrigger
+                            )
+                        }
+                        composable(CellLockDestination.APPS.route) {
+                            AppsScreen(viewModel = appsViewModel)
+                        }
+                        composable(CellLockDestination.SETTINGS.route) {
+                            SettingsScreen(
+                                viewModel = settingsViewModel,
+                                onRequestNotificationPermission = onRequestNotificationPermission
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBarPillAction(
+    label: String,
+    icon: ImageVector?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(PaperSubtle)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = InkPrimary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = InkPrimary
+        )
+    }
+}
+
+@Composable
+private fun GroveSideMenu(
+    currentDestination: CellLockDestination,
+    completedTasks: Int,
+    totalEnabledTasks: Int,
+    activeMessagesCount: Int,
+    protectedApps: List<LockedApp>,
+    latestWeightKg: Double?,
+    hasPassword: Boolean,
+    passwordRepeats: Int,
+    permissionsMissing: Boolean,
+    level: Int,
+    xp: Int,
+    streakDays: Int,
+    mascotName: String,
+    onNavigate: (CellLockDestination) -> Unit,
+    onLaunchDemo: () -> Unit,
+    onCloseDrawer: () -> Unit
+) {
+    val taskRatio = if (totalEnabledTasks > 0) {
+        completedTasks.toFloat() / totalEnabledTasks.toFloat()
+    } else 0f
+    val taskPct = (taskRatio * 100f).toInt()
+
+    Surface(
+        modifier = Modifier
+            .width(304.dp)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(24.dp),
+                ambientColor = Color(0x260F172A),
+                spotColor = Color(0x300F172A)
+            ),
+        shape = RoundedCornerShape(24.dp),
+        color = PaperWhite
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CellLockMark(size = 28.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Cell Lock",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = InkPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onNavigate(CellLockDestination.SETTINGS) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Notifications,
+                        contentDescription = "Permisos",
+                        tint = InkSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    if (permissionsMissing) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(BrandVermilion)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onCloseDrawer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ViewSidebar,
+                        contentDescription = "Cerrar menú",
+                        tint = InkSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Top quick pair: [ Inicio ] | Ask Bit (mirrors "Home" | "Ask Grove")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val homeSelected = currentDestination == CellLockDestination.HOME
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (homeSelected) PaperHover else Color.Transparent)
+                        .clickable { onNavigate(CellLockDestination.HOME) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Home,
+                        contentDescription = null,
+                        tint = if (homeSelected) InkPrimary else InkSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Inicio",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (homeSelected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (homeSelected) InkPrimary else InkSecondary
+                    )
+                }
+
+                val coachSelected = currentDestination == CellLockDestination.COACH
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (coachSelected) PaperHover else Color.Transparent)
+                        .clickable { onNavigate(CellLockDestination.COACH) }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (coachSelected) InkPrimary else InkSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "Coach $mascotName",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (coachSelected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = if (coachSelected) InkPrimary else InkSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                DrawerNavRow(
+                    icon = Icons.Outlined.MonitorWeight,
+                    label = "Balanza OKOK",
+                    selected = currentDestination == CellLockDestination.SCALE,
+                    trailingText = latestWeightKg?.let { "${it}kg" },
+                    trailingPill = if (latestWeightKg == null) "BLE" else null,
+                    onClick = { onNavigate(CellLockDestination.SCALE) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.CheckCircle,
+                    label = "Tareas diarias",
+                    selected = currentDestination == CellLockDestination.TASKS,
+                    trailingText = if (totalEnabledTasks > 0) "$completedTasks/$totalEnabledTasks" else "0",
+                    onClick = { onNavigate(CellLockDestination.TASKS) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    label = "Mensajes",
+                    selected = currentDestination == CellLockDestination.MESSAGES,
+                    trailingText = activeMessagesCount.toString(),
+                    onClick = { onNavigate(CellLockDestination.MESSAGES) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.Apps,
+                    label = "Apps protegidas",
+                    selected = currentDestination == CellLockDestination.APPS,
+                    trailingText = protectedApps.size.toString(),
+                    onClick = { onNavigate(CellLockDestination.APPS) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.Shield,
+                    label = "Seguridad y acceso",
+                    selected = currentDestination == CellLockDestination.SETTINGS,
+                    trailingPill = if (hasPassword) "PIN ${passwordRepeats}x" else null,
+                    onClick = { onNavigate(CellLockDestination.SETTINGS) }
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = "Apps activas",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = InkMuted,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+
+                if (protectedApps.isEmpty()) {
+                    Text(
+                        text = "Sin apps configuradas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onNavigate(CellLockDestination.APPS) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                } else {
+                    protectedApps.take(4).forEachIndexed { idx, app ->
+                        DrawerAppRow(
+                            app = app,
+                            tintIndex = idx,
+                            onClick = { onNavigate(CellLockDestination.APPS) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onNavigate(CellLockDestination.TASKS) },
+                shape = RoundedCornerShape(12.dp),
+                color = PaperWhite,
+                border = BorderStroke(1.dp, Hairline),
+                shadowElevation = 1.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MiniProgressRing(
+                        progress = taskRatio,
+                        color = if (taskPct == 100 && totalEnabledTasks > 0) StatusLiveGreen else BrandVermilion,
+                        size = 18.dp,
+                        strokeWidth = 2.5.dp
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Tareas · Hoy",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = InkPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$taskPct%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                        color = InkSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            DrawerNavRow(
+                icon = Icons.Outlined.PlayArrow,
+                label = "Probar bloqueo (Demo)",
+                selected = false,
+                onClick = onLaunchDemo
+            )
+            DrawerNavRow(
+                icon = Icons.Outlined.Tune,
+                label = "Permisos",
+                selected = false,
+                trailingText = if (permissionsMissing) "Pendiente" else null,
+                trailingColor = if (permissionsMissing) BrandVermilion else InkMuted,
+                onClick = { onNavigate(CellLockDestination.SETTINGS) }
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperSubtle)
+                    .clickable { onNavigate(CellLockDestination.HOME) }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(InkPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "N$level",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MonoFont,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = PaperWhite
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Nivel $level",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkPrimary,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "$xp XP · Racha ${streakDays}d",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerNavRow(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    trailingText: String? = null,
+    trailingColor: Color = InkMuted,
+    trailingPill: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) PaperHover else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) InkPrimary else InkSecondary,
+            modifier = Modifier.size(19.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = if (selected) InkPrimary else InkPrimary.copy(alpha = 0.85f),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (trailingPill != null) {
+            BrandPill(
+                text = trailingPill,
+                containerColor = PaperSubtle,
+                contentColor = InkPrimary
+            )
+        } else if (trailingText != null) {
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFont),
+                color = trailingColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerAppRow(
+    app: LockedApp,
+    tintIndex: Int,
+    onClick: () -> Unit
+) {
+    val swatches = listOf(
+        Color(0xFFF04425),
+        Color(0xFF3B82F6),
+        Color(0xFF16A34A),
+        Color(0xFF8B5CF6)
+    )
+    val swatch = swatches[tintIndex % swatches.size]
+    val initial = app.appName.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(swatch.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = swatch
+            )
+        }
+        Spacer(modifier = Modifier.width(11.dp))
+        Text(
+            text = app.appName,
+            style = MaterialTheme.typography.bodyMedium,
+            color = InkPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        SlashTag(
+            text = if (app.isDailyLimitReached) "/TOPE" else formatMinutesShort(app.sessionLimitMinutes),
+            color = if (app.isDailyLimitReached) BrandVermilion else StatusLiveGreen
+        )
+    }
+}

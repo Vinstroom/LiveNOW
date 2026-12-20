@@ -38,6 +38,18 @@ import com.celllock.app.ui.components.PixelColumns
 import com.celllock.app.ui.components.PixelProgress
 import com.celllock.app.ui.components.PixelSectionTitle
 import com.celllock.app.ui.components.SkyChip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import com.celllock.app.ui.components.PixelMeadowScene
+import com.celllock.app.ui.components.SpeechText
+import com.celllock.app.ui.components.rememberMascotSpeech
+import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.theme.Hairline
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.runtime.collectAsState
@@ -103,6 +115,7 @@ fun HomeScreen(
     onNavigateToAchievements: () -> Unit = {},
     onNavigateToFood: () -> Unit = {},
     onNavigateToUsage: () -> Unit = {},
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -133,9 +146,9 @@ fun HomeScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)
         ) {
-            // 1. Big talking companion mascot with its live insight in a speech bubble
+            // Hero: pixel-art meadow scene — level on top, Meek standing on the grass, stats on the meadow
             item {
                 val mood = if (uiState.isRefreshingInsight) {
                     MascotMood.THINKING
@@ -143,130 +156,26 @@ fun HomeScreen(
                     uiState.latestInsight?.mood ?: MascotMood.HAPPY
                 }
                 val hasAi = uiState.aiConfig.mistralApiKey.isNotBlank()
-                MascotSpeechBubble(
-                    text = uiState.insightError
+                HomeMeadowHero(
+                    onOpenMenu = onOpenMenu,
+                    level = uiState.progress.level,
+                    xp = uiState.progress.xp,
+                    xpTarget = uiState.xpNextLevelTarget,
+                    xpFraction = uiState.xpProgressFraction,
+                    mascotName = uiState.aiConfig.mascotName.ifBlank { "Meek" },
+                    hasAi = hasAi,
+                    message = uiState.insightError
                         ?: uiState.latestInsight?.message
                         ?: "¡Hola! Tocame para hablar con tu coach.",
                     mood = mood,
-                    mascotSize = 92.dp,
-                    maxLines = 4,
-                    onClick = onNavigateToCoach,
-                    header = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = uiState.aiConfig.mascotName.ifBlank { "Meek" },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = InkPrimary
-                            )
-                            SlashTag(
-                                text = if (hasAi) "/IA" else "/LOCAL",
-                                color = if (hasAi) StatusLiveGreen else InkMuted
-                            )
-                        }
-                    },
-                    trailing = {
-                        IconButton(
-                            onClick = viewModel::refreshAiInsight,
-                            enabled = !uiState.isRefreshingInsight,
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            if (uiState.isRefreshingInsight) {
-                                CircularProgressIndicator(
-                                    color = InkPrimary,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = "Actualizar análisis",
-                                    tint = InkMuted,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                    }
+                    refreshing = uiState.isRefreshingInsight,
+                    onRefresh = viewModel::refreshAiInsight,
+                    onOpenCoach = onNavigateToCoach,
+                    streak = "${uiState.progress.currentStreakDays}d",
+                    resisted = "${uiState.progress.totalResistedOpens}",
+                    usageToday = usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) }
+                        ?: formatDuration(uiState.totalUsageTodaySeconds)
                 )
-            }
-
-            // 2. Level card on the ASCII sky & meadow landscape
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                ) {
-                    AsciiSkyBackdrop(
-                        modifier = Modifier.matchParentSize(),
-                        horizon = 0.66f
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Nivel ${uiState.progress.level}",
-                                style = MaterialTheme.typography.headlineLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    shadow = Shadow(
-                                        color = Color(0x55000000),
-                                        offset = Offset(0f, 2f),
-                                        blurRadius = 6f
-                                    )
-                                ),
-                                color = PaperWhite
-                            )
-                            Text(
-                                text = "${uiState.progress.xp} / ${uiState.xpNextLevelTarget} XP",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = MonoFont,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = PaperWhite,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0x40000000))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        PixelProgress(
-                            fraction = uiState.xpProgressFraction,
-                            color = PaperWhite,
-                            trackColor = Color(0x4DFFFFFF),
-                            segments = 30,
-                            height = 8.dp
-                        )
-
-                        Spacer(modifier = Modifier.height(22.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SkyStatChip("Racha", "${uiState.progress.currentStreakDays}d", Modifier.weight(1f))
-                            SkyStatChip("Resistidas", "${uiState.progress.totalResistedOpens}", Modifier.weight(1f))
-                            SkyStatChip(
-                                "Uso hoy",
-                                usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) }
-                                    ?: formatDuration(uiState.totalUsageTodaySeconds),
-                                Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
             }
 
             // Body & muscle (OKOK scale)
@@ -293,7 +202,10 @@ fun HomeScreen(
                             }
                         }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             WhiteStatChip(
                                 label = "Peso",
                                 value = String.format(Locale.US, "%.1f", latest.weightKg),
@@ -545,6 +457,216 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun HomeMeadowHero(
+    onOpenMenu: () -> Unit,
+    level: Int,
+    xp: Int,
+    xpTarget: Int,
+    xpFraction: Float,
+    mascotName: String,
+    hasAi: Boolean,
+    message: String,
+    mood: MascotMood,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onOpenCoach: () -> Unit,
+    streak: String,
+    resisted: String,
+    usageToday: String
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var horizonPx by remember { mutableFloatStateOf(-1f) }
+    val coordsHolder = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
+    val feetSinkPx = with(density) { 14.dp.toPx() }
+    fun updateHorizon() {
+        val hero = coordsHolder[0] ?: return
+        val meek = coordsHolder[1] ?: return
+        if (!hero.isAttached || !meek.isAttached) return
+        val y = hero.localPositionOf(meek, Offset.Zero).y + meek.size.height - feetSinkPx
+        if (kotlin.math.abs(y - horizonPx) > 0.5f) horizonPx = y
+    }
+    val speech = rememberMascotSpeech(message)
+    var expanded by remember(message) { mutableStateOf(false) }
+    var overflowing by remember(message) { mutableStateOf(false) }
+    val ink = Color(0xFF12324A)
+
+    Box(
+        modifier = Modifier
+            // Full-bleed: break out of the list's 20dp side padding
+            .layout { measurable, constraints ->
+                val extra = 40.dp.roundToPx()
+                val width = constraints.maxWidth + extra
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            }
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .onGloballyPositioned { coordsHolder[0] = it; updateHorizon() }
+    ) {
+        PixelMeadowScene(modifier = Modifier.matchParentSize(), horizonPx = horizonPx)
+
+        Column(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp)
+        ) {
+            // Menu button + screen title, drawn on the sky
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .offset(x = (-8).dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenMenu),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Menu,
+                        contentDescription = "Abrir menú",
+                        tint = ink,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Inicio",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = ink
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            // Level — top of the sky
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "NIVEL $level",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = MonoFont,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(color = Color(0x66FFFFFF), offset = Offset(0f, 3f), blurRadius = 0f)
+                    ),
+                    color = ink,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$xp / $xpTarget XP",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xD9FFFFFF))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            PixelProgress(
+                fraction = xpFraction,
+                color = Color(0xFF1E3A2E),
+                trackColor = Color(0x80FFFFFF),
+                segments = 30,
+                height = 8.dp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Middle band — Meek stands on the meadow, speech bubble floats in the sky
+            Row(verticalAlignment = Alignment.Bottom) {
+                Box(
+                    // Meek's feet define where the meadow starts (they sink a bit into the grass)
+                    modifier = Modifier.onGloballyPositioned { coordsHolder[1] = it; updateHorizon() }
+                ) {
+                    CellLockMascot(
+                        mood = mood,
+                        size = 104.dp,
+                        talking = speech.isTalking,
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { if (speech.isTalking) speech.skip() else onOpenCoach() }
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 30.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xF2FFFFFF))
+                        .clickable { if (speech.isTalking) speech.skip() else onOpenCoach() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = mascotName.uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = ink
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        SlashTag(
+                            text = if (hasAi) "/IA" else "/LOCAL",
+                            color = if (hasAi) StatusLiveGreen else InkMuted
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !refreshing, onClick = onRefresh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (refreshing) {
+                                CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = "Actualizar análisis",
+                                    tint = InkMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    SpeechText(
+                        speech = speech,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkPrimary,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        onOverflowChange = { if (!expanded) overflowing = it }
+                    )
+                    if (overflowing || expanded) {
+                        Text(
+                            text = if (expanded) "ver menos ▴" else "ver más ▾",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = InkSecondary,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    speech.skip()
+                                    expanded = !expanded
+                                }
+                                .padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Stats on the meadow
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkyChip("Racha", streak, Modifier.weight(1f))
+                SkyChip("Resistidas", resisted, Modifier.weight(1f))
+                SkyChip("Uso hoy", usageToday, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 /** Subtle rounded card used across Home (same as the Alimentación meal cards). */
 @Composable
 private fun HomeCard(onClick: (() -> Unit)? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
@@ -583,6 +705,7 @@ private fun WhiteStatChip(
 ) {
     Column(
         modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(14.dp))
             .background(PaperWhite)
             .padding(horizontal = 8.dp, vertical = 8.dp)

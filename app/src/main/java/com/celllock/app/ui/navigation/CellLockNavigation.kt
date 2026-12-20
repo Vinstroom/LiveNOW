@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -254,14 +257,17 @@ fun CellLockAppScaffold(
             }
         ) {
             // Full-bleed white app surface (edge to edge, no floating card / backdrop)
+            val isHome = currentDestination == CellLockDestination.HOME
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
                     .navigationBarsPadding(),
                 color = PaperWhite
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    // Home is full-bleed: its pixel meadow reaches the status bar and draws the menu button
+                    if (!isHome) {
+                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -322,6 +328,7 @@ fun CellLockAppScaffold(
                     }
 
                     HairlineDivider()
+                    }
 
                     NavHost(
                         navController = navController,
@@ -341,7 +348,8 @@ fun CellLockAppScaffold(
                                 onNavigateToFocus = { navigateTo(CellLockDestination.FOCUS) },
                                 onNavigateToAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) },
                                 onNavigateToFood = { navigateTo(CellLockDestination.FOOD) },
-                                onNavigateToUsage = { navigateTo(CellLockDestination.USAGE) }
+                                onNavigateToUsage = { navigateTo(CellLockDestination.USAGE) },
+                                onOpenMenu = { scope.launch { drawerState.open() } }
                             )
                         }
                         composable(CellLockDestination.FOOD.route) {

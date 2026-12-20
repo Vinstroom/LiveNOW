@@ -720,12 +720,22 @@ private fun BodyProfileDialog(
 ) {
     var heightText by remember { mutableStateOf(initial.heightCm.toInt().toString()) }
     var ageText by remember { mutableStateOf(initial.age.toString()) }
+    var birthText by remember {
+        mutableStateOf(
+            runCatching { java.time.LocalDate.parse(initial.birthDate) }.getOrNull()
+                ?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: ""
+        )
+    }
     var targetText by remember { mutableStateOf(initial.targetWeightKg?.toString() ?: "") }
     var isMale by remember { mutableStateOf(initial.isMale) }
     var isAthlete by remember { mutableStateOf(initial.isAthlete) }
 
     val heightVal = heightText.toFloatOrNull()
-    val ageVal = ageText.toIntOrNull()
+    val birthDate = runCatching {
+        java.time.LocalDate.parse(birthText.trim(), java.time.format.DateTimeFormatter.ofPattern("d/M/yyyy"))
+    }.getOrNull()
+    val birthAge = birthDate?.let { com.celllock.app.domain.model.NutritionRules.ageFrom(it.toString()) }
+    val ageVal = birthAge ?: ageText.toIntOrNull()
     val canSave = heightVal != null && heightVal in 100f..230f && ageVal != null && ageVal in 12..99
 
     AlertDialog(
@@ -745,6 +755,15 @@ private fun BodyProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    value = birthText,
+                    onValueChange = { birthText = it },
+                    label = { Text("Fecha de nacimiento (dd/mm/aaaa)") },
+                    supportingText = { if (birthAge != null) Text("$birthAge años") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (birthAge == null) OutlinedTextField(
                     value = ageText,
                     onValueChange = { ageText = it },
                     label = { Text("Edad") },
@@ -822,6 +841,7 @@ private fun BodyProfileDialog(
                             initial.copy(
                                 heightCm = heightVal!!,
                                 age = ageVal!!,
+                                birthDate = birthDate?.toString() ?: "",
                                 isMale = isMale,
                                 isAthlete = isAthlete,
                                 targetWeightKg = targetText.replace(',', '.').toFloatOrNull()

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
@@ -58,6 +59,7 @@ val BadgeCategory.icon: ImageVector
         BadgeCategory.REMINDERS -> Icons.Rounded.Alarm
         BadgeCategory.BODY -> Icons.Rounded.MonitorWeight
         BadgeCategory.MINDFUL -> Icons.Rounded.Spa
+        BadgeCategory.NUTRITION -> Icons.Rounded.Restaurant
         BadgeCategory.LEVEL -> Icons.Rounded.Star
     }
 

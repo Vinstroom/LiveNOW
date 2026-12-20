@@ -32,6 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -91,10 +94,22 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToFocus: () -> Unit = {},
     onNavigateToAchievements: () -> Unit = {},
+    onNavigateToFood: () -> Unit = {},
+    onNavigateToUsage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val container = remember(context) {
+        (context.applicationContext as com.celllock.app.domain.CellLockAppProvider).appContainer
+    }
+    val todayKey = remember { com.celllock.app.domain.model.DateUtils.todayKey() }
+    val usageFlow = remember(container) { container.usageTracker.observeDay(todayKey) }
+    val usageToday by usageFlow.collectAsState(initial = null)
+    val mealsFlow = remember(container) { container.foodManager.observeMeals(todayKey) }
+    val mealsToday by mealsFlow.collectAsState(initial = emptyList())
+    val targetsFlow = remember(container) { container.foodManager.observeTargets() }
+    val nutritionTargets by targetsFlow.collectAsState(initial = null)
     val activeApps = uiState.lockedApps.filter { it.isEnabled }
     var confettiBurstKey by remember { mutableIntStateOf(0) }
 
@@ -229,7 +244,12 @@ fun HomeScreen(
                         ) {
                             SkyStatChip("Racha", "${uiState.progress.currentStreakDays}d", Modifier.weight(1f))
                             SkyStatChip("Resistidas", "${uiState.progress.totalResistedOpens}", Modifier.weight(1f))
-                            SkyStatChip("Uso hoy", formatDuration(uiState.totalUsageTodaySeconds), Modifier.weight(1f))
+                            SkyStatChip(
+                                "Uso hoy",
+                                usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) }
+                                    ?: formatDuration(uiState.totalUsageTodaySeconds),
+                                Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -253,6 +273,29 @@ fun HomeScreen(
                         icon = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
                         dark = false,
                         onClick = onNavigateToAchievements,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val kcal = mealsToday.sumOf { it.totals.kcal }.toInt()
+                    val kcalTarget = nutritionTargets?.kcal?.toInt()
+                    HomeShortcutTile(
+                        title = "Alimentación",
+                        subtitle = if (kcalTarget != null) "$kcal / $kcalTarget kcal" else "Contale a Meek qué comiste",
+                        icon = androidx.compose.material.icons.Icons.Rounded.Restaurant,
+                        dark = false,
+                        onClick = onNavigateToFood,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HomeShortcutTile(
+                        title = "Uso del teléfono",
+                        subtitle = usageToday?.let {
+                            "${com.celllock.app.usage.UsageTracker.formatMs(it.totalMs)} · ${it.unlocks} desbloq."
+                        } ?: "Todas tus apps",
+                        icon = androidx.compose.material.icons.Icons.Rounded.QueryStats,
+                        dark = false,
+                        onClick = onNavigateToUsage,
                         modifier = Modifier.weight(1f)
                     )
                 }

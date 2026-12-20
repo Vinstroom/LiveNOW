@@ -238,7 +238,7 @@ internal fun LockGateScreen(
     LaunchedEffect(request.requestNonce) {
         try {
             val loadedConfig = appContainer.gateConfigRepository.getConfig()
-            val loadedTasks = appContainer.taskRepository.getEnabledTasksForDate()
+            val loadedTasks = appContainer.taskRepository.getEnabledTasksForDate().filterNot { it.isMealTask }
             val loadedMessages = appContainer.messageRepository.getEnabledMessages()
             val loadedApp = if (isDemo) {
                 LockedApp(

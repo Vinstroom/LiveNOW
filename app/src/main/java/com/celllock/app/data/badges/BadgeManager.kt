@@ -36,8 +36,9 @@ class BadgeManager(
         gamificationRepository.observeProgress(),
         focusDao.observeCompletedMinutes(),
         badgeDao.observeRemindersDone(),
-        badgeDao.observeWeighIns()
-    ) { progress, focusMinutes, reminders, weighIns ->
+        badgeDao.observeWeighIns(),
+        badgeDao.observeMealsLogged()
+    ) { progress, focusMinutes, reminders, weighIns, meals ->
         BadgeMetrics(
             focusMinutes = focusMinutes,
             resistedOpens = progress.totalResistedOpens,
@@ -46,7 +47,8 @@ class BadgeManager(
             remindersDone = reminders,
             weighIns = weighIns,
             sessionsCompleted = progress.totalSessionsCompleted,
-            level = progress.level
+            level = progress.level,
+            mealsLogged = meals
         )
     }.distinctUntilChanged()
 

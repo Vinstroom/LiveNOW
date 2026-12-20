@@ -90,6 +90,13 @@ enum class BadgeCategory(
         unit = "",
         thresholds = listOf(1, 5, 15, 35, 75, 150, 300, 500, 800, 1200)
     ),
+    NUTRITION(
+        id = "nutrition",
+        title = "Nutrición",
+        description = "Comidas que le contaste a Meek.",
+        unit = "",
+        thresholds = listOf(1, 7, 21, 50, 100, 200, 365, 600, 900, 1460)
+    ),
     LEVEL(
         id = "level",
         title = "Experiencia",
@@ -118,6 +125,7 @@ enum class BadgeCategory(
             REMINDERS -> plural("recordatorio", "recordatorios")
             BODY -> plural("pesaje", "pesajes")
             MINDFUL -> plural("sesión", "sesiones")
+            NUTRITION -> plural("comida", "comidas")
             LEVEL -> plural("nivel", "niveles")
         }
     }
@@ -140,7 +148,8 @@ data class BadgeMetrics(
     val remindersDone: Int = 0,
     val weighIns: Int = 0,
     val sessionsCompleted: Int = 0,
-    val level: Int = 1
+    val level: Int = 1,
+    val mealsLogged: Int = 0
 ) {
     fun valueFor(category: BadgeCategory): Int = when (category) {
         BadgeCategory.FOCUS -> focusMinutes
@@ -150,6 +159,7 @@ data class BadgeMetrics(
         BadgeCategory.REMINDERS -> remindersDone
         BadgeCategory.BODY -> weighIns
         BadgeCategory.MINDFUL -> sessionsCompleted
+        BadgeCategory.NUTRITION -> mealsLogged
         BadgeCategory.LEVEL -> level
     }
 }

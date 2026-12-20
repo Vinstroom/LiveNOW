@@ -31,7 +31,9 @@ data class DailyTaskEntity(
     val isWeighInTask: Boolean = false,
     val targetAmount: Int = 0,
     val stepAmount: Int = 0,
-    val unit: String = ""
+    val unit: String = "",
+    /** MealType id ("breakfast"…) for the Alimentación reminder tasks; "" = normal task. */
+    val mealType: String = ""
 )
 
 /** One "dose" towards a quantified task (e.g. +500 ml of water). */
@@ -257,7 +259,9 @@ data class BodyProfileEntity(
     val isAthlete: Boolean = false,
     val targetWeightKg: Float? = null,
     val pairedScaleMac: String = "",
-    val pairedScaleName: String = ""
+    val pairedScaleName: String = "",
+    /** ISO date (yyyy-MM-dd); when set the age is derived from it. */
+    val birthDate: String = ""
 )
 
 @Entity(
@@ -285,7 +289,7 @@ data class WeightRecordEntity(
 data class AiCoachConfigEntity(
     @PrimaryKey val id: Int = 1,
     val mistralApiKey: String = "",
-    val modelId: String = "deepseek-v4.1-flash-1017",
+    val modelId: String = "mistral-small-latest",
     val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )
@@ -320,7 +324,8 @@ fun DailyTaskEntity.toDomain(isCompletedToday: Boolean, progressToday: Int = 0):
     targetAmount = targetAmount,
     stepAmount = stepAmount,
     unit = unit,
-    progressToday = progressToday
+    progressToday = progressToday,
+    mealType = mealType
 )
 
 fun DailyTask.toEntity(): DailyTaskEntity = DailyTaskEntity(
@@ -333,7 +338,8 @@ fun DailyTask.toEntity(): DailyTaskEntity = DailyTaskEntity(
     isWeighInTask = isWeighInTask,
     targetAmount = targetAmount.coerceAtLeast(0),
     stepAmount = stepAmount.coerceAtLeast(0),
-    unit = unit.trim()
+    unit = unit.trim(),
+    mealType = mealType
 )
 
 fun GateMessageEntity.toDomain(): GateMessage = GateMessage(
@@ -444,7 +450,8 @@ fun Achievement.toEntity(): AchievementEntity = AchievementEntity(
 
 fun BodyProfileEntity.toDomain(): BodyProfile = BodyProfile(
     heightCm = heightCm,
-    age = age,
+    age = com.celllock.app.domain.model.NutritionRules.ageFrom(birthDate) ?: age,
+    birthDate = birthDate,
     isMale = isMale,
     isAthlete = isAthlete,
     targetWeightKg = targetWeightKg,
@@ -460,7 +467,8 @@ fun BodyProfile.toEntity(): BodyProfileEntity = BodyProfileEntity(
     isAthlete = isAthlete,
     targetWeightKg = targetWeightKg,
     pairedScaleMac = pairedScaleMac,
-    pairedScaleName = pairedScaleName
+    pairedScaleName = pairedScaleName,
+    birthDate = birthDate
 )
 
 fun WeightRecordEntity.toDomain(): WeightRecord = WeightRecord(
@@ -576,4 +584,92 @@ fun TaskAlarm.toEntity(): TaskAlarmEntity = TaskAlarmEntity(
     amount = amount.coerceAtLeast(0),
     soundUri = soundUri,
     soundTitle = soundTitle
+)
+
+
+// ---------- Alimentación ----------
+
+@Entity(tableName = "meals", indices = [Index(value = ["dateKey"])])
+data class MealEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dateKey: String,
+    val mealType: String,
+    val loggedAtMillis: Long,
+    val rawText: String,
+    val comment: String,
+    val aiParsed: Boolean
+)
+
+@Entity(
+    tableName = "meal_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = MealEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["mealId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["mealId"])]
+)
+data class MealItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mealId: Long,
+    val name: String,
+    val quantity: Double,
+    val unit: String,
+    val grams: Double,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val sugar: Double,
+    val fiber: Double,
+    val recognized: Boolean = true
+)
+
+/** Query projection: meal item joined with its meal's date and type. */
+data class MealItemRow(
+    val id: Long,
+    val mealId: Long,
+    val name: String,
+    val quantity: Double,
+    val unit: String,
+    val grams: Double,
+    val kcal: Double,
+    val protein: Double,
+    val carbs: Double,
+    val fat: Double,
+    val sugar: Double,
+    val fiber: Double,
+    val recognized: Boolean
+)
+
+/** Query projection: calories per day. */
+data class DailyKcalRow(
+    val dateKey: String,
+    val kcal: Double
+)
+
+// ---------- Uso del teléfono (todas las apps) ----------
+
+@Entity(tableName = "app_usage_daily", primaryKeys = ["dateKey", "packageName"], indices = [Index(value = ["dateKey"])])
+data class AppUsageDailyEntity(
+    val dateKey: String,
+    val packageName: String,
+    val appName: String,
+    val category: String,
+    val foregroundMs: Long,
+    val launches: Int
+)
+
+@Entity(tableName = "usage_day_summary")
+data class UsageDaySummaryEntity(
+    @PrimaryKey val dateKey: String,
+    val totalMs: Long,
+    val unlocks: Int,
+    val launches: Int,
+    /** 24 comma-separated millisecond buckets (00h … 23h). */
+    val hourlyCsv: String,
+    val syncedAtMillis: Long
 )

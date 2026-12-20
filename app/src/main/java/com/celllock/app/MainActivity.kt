@@ -43,6 +43,22 @@ import com.celllock.app.ui.viewmodel.TasksViewModel
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_OPEN_MEAL = "com.celllock.app.OPEN_MEAL"
+
+        /** Opens Alimentación with Meek's voice capture for [mealType] (MealType id). */
+        fun mealIntent(context: android.content.Context, mealType: String): android.content.Intent =
+            android.content.Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_MEAL, mealType)
+                .addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+    }
+
+    private val openMealRequest = androidx.compose.runtime.mutableStateOf<String?>(null)
+
     private lateinit var homeViewModel: HomeViewModel
     private lateinit var tasksViewModel: TasksViewModel
     private lateinit var messagesViewModel: MessagesViewModel
@@ -69,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openMealRequest.value = intent?.getStringExtra(EXTRA_OPEN_MEAL)
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -104,6 +121,7 @@ class MainActivity : ComponentActivity() {
                             homeViewModel.refreshPermissions(this@MainActivity)
                             settingsViewModel.refreshPermissions(this@MainActivity)
                             alarmsViewModel.refreshPermissions()
+                            appContainer.usageTracker.syncAsync(days = 2)
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -129,7 +147,9 @@ class MainActivity : ComponentActivity() {
                     alarmsViewModel = alarmsViewModel,
                     onRequestNotificationPermission = {
                         requestNotificationsIfNeeded(openSettingsFallback = true)
-                    }
+                    },
+                    openMealRequest = openMealRequest.value,
+                    onMealRequestHandled = { openMealRequest.value = null }
                 )
 
                 // During Focus Mode Live NOW itself is blocked too: only the forest wall shows.
@@ -151,6 +171,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_MEAL)?.let { openMealRequest.value = it }
     }
 
     private fun requestNotificationsIfNeeded(openSettingsFallback: Boolean) {

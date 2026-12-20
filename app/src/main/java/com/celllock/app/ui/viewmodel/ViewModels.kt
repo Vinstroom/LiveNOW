@@ -64,7 +64,8 @@ class CellLockViewModelFactory(
                 lockedAppRepository = appContainer.lockedAppRepository,
                 scaleRepository = appContainer.scaleRepository,
                 aiCoachRepository = appContainer.aiCoachRepository,
-                sessionCoordinator = appContainer.sessionCoordinator
+                sessionCoordinator = appContainer.sessionCoordinator,
+                extraContext = { coachExtraContext() }
             ) as T
 
             modelClass.isAssignableFrom(TasksViewModel::class.java) -> TasksViewModel(
@@ -101,7 +102,8 @@ class CellLockViewModelFactory(
                 gamificationRepository = appContainer.gamificationRepository,
                 taskRepository = appContainer.taskRepository,
                 lockedAppRepository = appContainer.lockedAppRepository,
-                scaleRepository = appContainer.scaleRepository
+                scaleRepository = appContainer.scaleRepository,
+                extraContext = { coachExtraContext() }
             ) as T
 
             modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(
@@ -112,6 +114,11 @@ class CellLockViewModelFactory(
 
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
+    }
+
+    private suspend fun coachExtraContext(): String = buildString {
+        runCatching { appendLine(appContainer.foodManager.coachContext()) }
+        runCatching { appendLine(appContainer.usageTracker.coachContext()) }
     }
 }
 
@@ -177,7 +184,8 @@ class HomeViewModel(
     private val lockedAppRepository: LockedAppRepository,
     private val scaleRepository: ScaleRepository,
     private val aiCoachRepository: AiCoachRepository,
-    private val sessionCoordinator: SessionStateProvider
+    private val sessionCoordinator: SessionStateProvider,
+    private val extraContext: suspend () -> String = { "" }
 ) : ViewModel() {
 
     private val permissionStatusFlow = MutableStateFlow(
@@ -285,7 +293,8 @@ class HomeViewModel(
                 lockedApps = state.lockedApps,
                 profile = state.bodyProfile,
                 recentWeights = state.weightRecords.take(14),
-                weighedInToday = state.weighedInToday
+                weighedInToday = state.weighedInToday,
+                extraContext = extraContext()
             )
             when (val result = MistralCoachClient.generateDashboardInsight(config, snapshot)) {
                 is MistralResult.Success -> aiCoachRepository.saveInsight(result.insight)
@@ -452,7 +461,8 @@ class CoachViewModel(
     private val gamificationRepository: GamificationRepository,
     private val taskRepository: DailyTaskRepository,
     private val lockedAppRepository: LockedAppRepository,
-    private val scaleRepository: ScaleRepository
+    private val scaleRepository: ScaleRepository,
+    private val extraContext: suspend () -> String = { "" }
 ) : ViewModel() {
 
     private val isThinkingFlow = MutableStateFlow(false)
@@ -491,7 +501,8 @@ class CoachViewModel(
             lockedApps = apps,
             profile = profile,
             recentWeights = weights,
-            weighedInToday = weighedToday
+            weighedInToday = weighedToday,
+            extraContext = extraContext()
         )
     }
 
@@ -1056,7 +1067,7 @@ class SettingsViewModel(
             aiCoachRepository.updateConfig(
                 AiCoachConfig(
                     mistralApiKey = apiKey.trim(),
-                    modelId = modelId.trim().ifBlank { "deepseek-v4.1-flash-1017" },
+                    modelId = com.celllock.app.ai.MistralModels.resolve(modelId),
                     mascotName = mascotName.trim().ifBlank { "Meek" },
                     showMascotOnGate = showOnGate
                 )

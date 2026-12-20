@@ -22,8 +22,13 @@ data class DailyTask(
     val stepAmount: Int = 0,
     val unit: String = "",
     /** Sum of today's progress entries. */
-    val progressToday: Int = 0
+    val progressToday: Int = 0,
+    /** Set for the Alimentación reminder tasks (see [MealType]). */
+    val mealType: String = ""
 ) {
+    val isMealTask: Boolean
+        get() = mealType.isNotBlank()
+
     val isQuantified: Boolean
         get() = targetAmount > 0
 
@@ -167,7 +172,9 @@ data class BodyProfile(
     val isAthlete: Boolean = false,
     val targetWeightKg: Float? = null,
     val pairedScaleMac: String = "",
-    val pairedScaleName: String = ""
+    val pairedScaleName: String = "",
+    /** yyyy-MM-dd, "" if unknown. */
+    val birthDate: String = ""
 )
 
 data class WeightRecord(
@@ -189,7 +196,7 @@ data class WeightRecord(
 
 data class AiCoachConfig(
     val mistralApiKey: String = "",
-    val modelId: String = "deepseek-v4.1-flash-1017",
+    val modelId: String = "mistral-small-latest",
     val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )

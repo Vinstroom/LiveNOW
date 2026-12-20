@@ -134,7 +134,8 @@ class AlarmRingActivity : ComponentActivity() {
                     task = task,
                     mascotName = mascotName,
                     answered = answered,
-                    onAnswer = ::onAnswer
+                    onAnswer = ::onAnswer,
+                    onTellMeek = ::onTellMeek
                 )
             }
         }
@@ -250,6 +251,23 @@ class AlarmRingActivity : ComponentActivity() {
         }
     }
 
+    /** Meal reminder: stop ringing and open the voice capture in Alimentación. */
+    private fun onTellMeek() {
+        val current = alarm ?: run {
+            finish()
+            return
+        }
+        val mealType = task?.mealType?.ifBlank { null } ?: return onAnswer(AlarmResponse.YES)
+        if (answered != null) return
+        stopRinging()
+        TaskAlarmNotifier.dismiss(this, current.id)
+        // If the meal never gets logged the reminder comes back after the snooze;
+        // once it's logged the snooze is skipped (task completed).
+        TaskAlarmEngine.answerAsync(this, current.id, AlarmResponse.SNOOZED)
+        runCatching { startActivity(com.celllock.app.MainActivity.mealIntent(this, mealType)) }
+        finish()
+    }
+
     override fun onDestroy() {
         stopRinging()
         super.onDestroy()
@@ -286,8 +304,10 @@ private fun AlarmRingScreen(
     task: DailyTask?,
     mascotName: String,
     answered: AlarmResponse?,
-    onAnswer: (AlarmResponse) -> Unit
+    onAnswer: (AlarmResponse) -> Unit,
+    onTellMeek: () -> Unit = {}
 ) {
+    val isMeal = task?.isMealTask == true
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -392,7 +412,7 @@ private fun AlarmRingScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
                 val enabled = answered == null
                 Button(
-                    onClick = { onAnswer(AlarmResponse.YES) },
+                    onClick = { if (isMeal) onTellMeek() else onAnswer(AlarmResponse.YES) },
                     enabled = enabled,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -404,7 +424,11 @@ private fun AlarmRingScreen(
                     )
                 ) {
                     Text(
-                        if (dose > 0 && task?.isQuantified == true) "Sí ✓  +${task.formatAmount(dose)}" else "Sí ✓",
+                        when {
+                            isMeal -> "🎤  Contarle a $mascotName"
+                            dose > 0 && task?.isQuantified == true -> "Sí ✓  +${task.formatAmount(dose)}"
+                            else -> "Sí ✓"
+                        },
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 }
@@ -421,7 +445,7 @@ private fun AlarmRingScreen(
                             .height(58.dp),
                         shape = RoundedCornerShape(20.dp)
                     ) {
-                        Text("No", color = InkPrimary, style = MaterialTheme.typography.titleMedium)
+                        Text(if (isMeal) "No comí" else "No", color = InkPrimary, style = MaterialTheme.typography.titleMedium)
                     }
                     Button(
                         onClick = { onAnswer(AlarmResponse.SNOOZED) },

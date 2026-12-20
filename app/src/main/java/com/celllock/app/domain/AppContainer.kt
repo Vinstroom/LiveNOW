@@ -32,6 +32,8 @@ interface AppContainer {
     val sessionCoordinator: SessionStateProvider
     val focusModeManager: com.celllock.app.focus.FocusModeManager
     val badgeManager: com.celllock.app.data.badges.BadgeManager
+    val foodManager: com.celllock.app.food.FoodManager
+    val usageTracker: com.celllock.app.usage.UsageTracker
 }
 
 interface CellLockAppProvider {

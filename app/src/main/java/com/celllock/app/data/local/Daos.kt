@@ -321,4 +321,90 @@ interface BadgeDao {
 
     @Query("SELECT COUNT(*) FROM weight_records")
     fun observeWeighIns(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM meals")
+    fun observeMealsLogged(): Flow<Int>
+}
+
+@Dao
+interface FoodDao {
+    @Query("SELECT * FROM meals WHERE dateKey = :dateKey ORDER BY loggedAtMillis ASC")
+    fun observeMealsForDate(dateKey: String): Flow<List<MealEntity>>
+
+    @Query(
+        "SELECT i.* FROM meal_items i INNER JOIN meals m ON m.id = i.mealId " +
+            "WHERE m.dateKey = :dateKey ORDER BY i.id ASC"
+    )
+    fun observeItemsForDate(dateKey: String): Flow<List<MealItemRow>>
+
+    @Query("SELECT * FROM meals WHERE dateKey = :dateKey ORDER BY loggedAtMillis ASC")
+    suspend fun getMealsForDate(dateKey: String): List<MealEntity>
+
+    @Query(
+        "SELECT i.* FROM meal_items i INNER JOIN meals m ON m.id = i.mealId " +
+            "WHERE m.dateKey = :dateKey ORDER BY i.id ASC"
+    )
+    suspend fun getItemsForDate(dateKey: String): List<MealItemRow>
+
+    @Query(
+        "SELECT m.dateKey AS dateKey, COALESCE(SUM(i.kcal), 0) AS kcal FROM meals m " +
+            "LEFT JOIN meal_items i ON i.mealId = m.id " +
+            "WHERE m.dateKey >= :fromKey AND m.dateKey <= :toKey GROUP BY m.dateKey"
+    )
+    fun observeDailyKcal(fromKey: String, toKey: String): Flow<List<DailyKcalRow>>
+
+    @Query("SELECT COUNT(*) FROM meals WHERE dateKey = :dateKey AND mealType = :mealType")
+    suspend fun countMeals(dateKey: String, mealType: String): Int
+
+    @Insert
+    suspend fun insertMeal(meal: MealEntity): Long
+
+    @Insert
+    suspend fun insertItems(items: List<MealItemEntity>)
+
+    @Query("DELETE FROM meals WHERE id = :mealId")
+    suspend fun deleteMeal(mealId: Long)
+
+    @Query("DELETE FROM meal_items WHERE id = :itemId")
+    suspend fun deleteItem(itemId: Long)
+
+    @Query("SELECT * FROM daily_tasks WHERE mealType = :mealType LIMIT 1")
+    suspend fun getMealTask(mealType: String): DailyTaskEntity?
+
+    @Query("SELECT * FROM daily_tasks WHERE mealType != ''")
+    fun observeMealTasks(): Flow<List<DailyTaskEntity>>
+}
+
+@Dao
+interface UsageDao {
+    @Query("SELECT * FROM usage_day_summary WHERE dateKey = :dateKey LIMIT 1")
+    fun observeSummary(dateKey: String): Flow<UsageDaySummaryEntity?>
+
+    @Query("SELECT * FROM usage_day_summary WHERE dateKey >= :fromKey ORDER BY dateKey ASC")
+    fun observeSummariesSince(fromKey: String): Flow<List<UsageDaySummaryEntity>>
+
+    @Query("SELECT * FROM usage_day_summary WHERE dateKey >= :fromKey ORDER BY dateKey ASC")
+    suspend fun getSummariesSince(fromKey: String): List<UsageDaySummaryEntity>
+
+    @Query("SELECT * FROM app_usage_daily WHERE dateKey = :dateKey ORDER BY foregroundMs DESC")
+    fun observeApps(dateKey: String): Flow<List<AppUsageDailyEntity>>
+
+    @Query("SELECT * FROM app_usage_daily WHERE dateKey = :dateKey ORDER BY foregroundMs DESC")
+    suspend fun getApps(dateKey: String): List<AppUsageDailyEntity>
+
+    @Query("DELETE FROM app_usage_daily WHERE dateKey = :dateKey")
+    suspend fun deleteAppsForDate(dateKey: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertApps(apps: List<AppUsageDailyEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSummary(summary: UsageDaySummaryEntity)
+
+    @androidx.room.Transaction
+    suspend fun replaceDay(summary: UsageDaySummaryEntity, apps: List<AppUsageDailyEntity>) {
+        deleteAppsForDate(summary.dateKey)
+        insertApps(apps)
+        upsertSummary(summary)
+    }
 }

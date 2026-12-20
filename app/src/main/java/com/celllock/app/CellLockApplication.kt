@@ -79,6 +79,17 @@ class DefaultAppContainer(context: Context) : AppContainer {
         com.celllock.app.data.badges.BadgeManager(database, gamificationRepository)
     }
 
+    override val foodManager: com.celllock.app.food.FoodManager by lazy {
+        com.celllock.app.food.FoodManager(
+            appContext, database, taskRepository, taskAlarmRepository,
+            gamificationRepository, scaleRepository, aiCoachRepository
+        )
+    }
+
+    override val usageTracker: com.celllock.app.usage.UsageTracker by lazy {
+        com.celllock.app.usage.UsageTracker(appContext, database)
+    }
+
     override val sessionCoordinator: SessionStateProvider by lazy {
         SessionCoordinator(
             context = appContext,
@@ -104,6 +115,7 @@ class CellLockApplication : Application(), CellLockAppProvider {
         MascotVoice.warmUp(this)
         applicationScope.launch {
             DatabaseSeeder.seedIfEmpty(defaultContainer.database)
+            com.celllock.app.food.ProfilePreset.applyOnce(this@CellLockApplication, defaultContainer)
             // Re-arm every recurring alarm (covers app updates, force-stops and clock changes).
             TaskAlarmScheduler.rescheduleAll(this@CellLockApplication, defaultContainer.taskAlarmRepository)
         }
@@ -111,5 +123,7 @@ class CellLockApplication : Application(), CellLockAppProvider {
         defaultContainer.focusModeManager.restore()
         // Badges unlock on their own whenever any metric moves.
         defaultContainer.badgeManager.startAutoEvaluation(applicationScope)
+        // Screen time of every app (needs "Acceso al uso").
+        defaultContainer.usageTracker.syncAsync()
     }
 }

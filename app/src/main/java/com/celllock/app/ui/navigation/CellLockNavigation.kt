@@ -24,6 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.QueryStats
+import com.celllock.app.ui.screens.FoodScreen
+import com.celllock.app.ui.screens.UsageScreen
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import com.celllock.app.domain.CellLockAppProvider
 import com.celllock.app.domain.model.BadgeRules
@@ -118,6 +124,8 @@ enum class CellLockDestination(
     HOME(route = "home", title = "Inicio"),
     FOCUS(route = "focus", title = "Focus Mode"),
     ACHIEVEMENTS(route = "achievements", title = "Logros"),
+    FOOD(route = "food", title = "Alimentación"),
+    USAGE(route = "usage", title = "Uso del teléfono"),
     COACH(route = "coach", title = "Coach IA"),
     SCALE(route = "scale", title = "Balanza OKOK"),
     TASKS(route = "tasks", title = "Tareas diarias"),
@@ -138,6 +146,8 @@ fun CellLockAppScaffold(
     settingsViewModel: SettingsViewModel,
     alarmsViewModel: AlarmsViewModel,
     onRequestNotificationPermission: () -> Unit,
+    openMealRequest: String? = null,
+    onMealRequestHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
@@ -160,6 +170,8 @@ fun CellLockAppScaffold(
     val badgeStatuses by badgeStatusesFlow.collectAsState(initial = emptyList())
     val unseenBadgesFlow = remember(appContainer) { appContainer.badgeManager.observeUnseen() }
     val unseenBadges by unseenBadgesFlow.collectAsState(initial = emptyList())
+    val usageTodayFlow = remember(appContainer) { appContainer.usageTracker.observeDay(com.celllock.app.domain.model.DateUtils.todayKey()) }
+    val usageToday by usageTodayFlow.collectAsState(initial = null)
     val overallTierName = BadgeTier.forLevel(BadgeRules.overallLevel(badgeStatuses))?.displayName
 
     var addTaskTrigger by remember { mutableIntStateOf(0) }
@@ -193,6 +205,15 @@ fun CellLockAppScaffold(
         }
     }
 
+    // Meal alarm → "Contarle a Meek": jump to Alimentación with the mic open.
+    var pendingMealCapture by remember { mutableStateOf<com.celllock.app.domain.model.MealType?>(null) }
+    LaunchedEffect(openMealRequest) {
+        val type = com.celllock.app.domain.model.MealType.fromId(openMealRequest) ?: return@LaunchedEffect
+        pendingMealCapture = type
+        navigateTo(CellLockDestination.FOOD)
+        onMealRequestHandled()
+    }
+
     fun launchDemoGate() {
         scope.launch { drawerState.close() }
         context.startActivity(LockGateActivity.createDemoIntent(context))
@@ -223,6 +244,7 @@ fun CellLockAppScaffold(
                     streakDays = homeState.progress.currentStreakDays,
                     mascotName = homeState.aiConfig.mascotName.ifBlank { "Meek" },
                     overallRankName = overallTierName,
+                    phoneUsageToday = usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) },
                     onNavigate = ::navigateTo,
                     onLaunchDemo = ::launchDemoGate,
                     onCloseDrawer = { scope.launch { drawerState.close() } }
@@ -323,8 +345,20 @@ fun CellLockAppScaffold(
                                 onNavigateToCoach = { navigateTo(CellLockDestination.COACH) },
                                 onNavigateToSettings = { navigateTo(CellLockDestination.SETTINGS) },
                                 onNavigateToFocus = { navigateTo(CellLockDestination.FOCUS) },
-                                onNavigateToAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) }
+                                onNavigateToAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) },
+                                onNavigateToFood = { navigateTo(CellLockDestination.FOOD) },
+                                onNavigateToUsage = { navigateTo(CellLockDestination.USAGE) }
                             )
+                        }
+                        composable(CellLockDestination.FOOD.route) {
+                            FoodScreen(
+                                openCaptureFor = pendingMealCapture,
+                                onCaptureOpened = { pendingMealCapture = null },
+                                onOpenScale = { navigateTo(CellLockDestination.SCALE) }
+                            )
+                        }
+                        composable(CellLockDestination.USAGE.route) {
+                            UsageScreen(onOpenApps = { navigateTo(CellLockDestination.APPS) })
                         }
                         composable(CellLockDestination.FOCUS.route) {
                             FocusScreen(onOpenAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) })
@@ -428,6 +462,7 @@ private fun GroveSideMenu(
     streakDays: Int,
     mascotName: String,
     overallRankName: String?,
+    phoneUsageToday: String?,
     onNavigate: (CellLockDestination) -> Unit,
     onLaunchDemo: () -> Unit,
     onCloseDrawer: () -> Unit
@@ -588,6 +623,22 @@ private fun GroveSideMenu(
                     selected = currentDestination == CellLockDestination.ACHIEVEMENTS,
                     trailingText = overallRankName ?: "—",
                     onClick = { onNavigate(CellLockDestination.ACHIEVEMENTS) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.Restaurant,
+                    label = "Alimentación",
+                    selected = currentDestination == CellLockDestination.FOOD,
+                    trailingPill = "NUEVO",
+                    onClick = { onNavigate(CellLockDestination.FOOD) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.QueryStats,
+                    label = "Uso del teléfono",
+                    selected = currentDestination == CellLockDestination.USAGE,
+                    trailingText = phoneUsageToday,
+                    onClick = { onNavigate(CellLockDestination.USAGE) }
                 )
 
                 DrawerNavRow(

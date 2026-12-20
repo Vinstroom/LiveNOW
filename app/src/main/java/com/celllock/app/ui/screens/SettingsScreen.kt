@@ -542,7 +542,7 @@ private fun AiCoachConfigDialog(
     var mascotName by remember { mutableStateOf(initialMascotName) }
     var showKey by remember { mutableStateOf(false) }
 
-    val modelPresets = listOf("deepseek-v4.1-flash-1017", "mistral-small-latest", "mistral-medium-latest")
+    val modelPresets = com.celllock.app.ai.MistralModels.PRESETS
 
     AlertDialog(
         onDismissRequest = onDismiss,

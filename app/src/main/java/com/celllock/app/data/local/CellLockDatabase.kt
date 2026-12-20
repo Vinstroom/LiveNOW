@@ -28,9 +28,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskAlarmLogEntity::class,
         TaskProgressEntryEntity::class,
         FocusSessionEntity::class,
-        BadgeUnlockEntity::class
+        BadgeUnlockEntity::class,
+        MealEntity::class,
+        MealItemEntity::class,
+        AppUsageDailyEntity::class,
+        UsageDaySummaryEntity::class
     ],
-    version = 8,
+    version = 10,
     exportSchema = false
 )
 abstract class CellLockDatabase : RoomDatabase() {
@@ -44,6 +48,8 @@ abstract class CellLockDatabase : RoomDatabase() {
     abstract fun taskAlarmDao(): TaskAlarmDao
     abstract fun focusDao(): FocusDao
     abstract fun badgeDao(): BadgeDao
+    abstract fun foodDao(): FoodDao
+    abstract fun usageDao(): UsageDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -273,6 +279,48 @@ abstract class CellLockDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `daily_tasks` ADD COLUMN `mealType` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `body_profile` ADD COLUMN `birthDate` TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`dateKey` TEXT NOT NULL, `mealType` TEXT NOT NULL, `loggedAtMillis` INTEGER NOT NULL, " +
+                        "`rawText` TEXT NOT NULL, `comment` TEXT NOT NULL, `aiParsed` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_meals_dateKey` ON `meals` (`dateKey`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `meal_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`mealId` INTEGER NOT NULL, `name` TEXT NOT NULL, `quantity` REAL NOT NULL, `unit` TEXT NOT NULL, " +
+                        "`grams` REAL NOT NULL, `kcal` REAL NOT NULL, `protein` REAL NOT NULL, `carbs` REAL NOT NULL, " +
+                        "`fat` REAL NOT NULL, `sugar` REAL NOT NULL, `fiber` REAL NOT NULL, `recognized` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`mealId`) REFERENCES `meals`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_meal_items_mealId` ON `meal_items` (`mealId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `app_usage_daily` (`dateKey` TEXT NOT NULL, `packageName` TEXT NOT NULL, " +
+                        "`appName` TEXT NOT NULL, `category` TEXT NOT NULL, `foregroundMs` INTEGER NOT NULL, " +
+                        "`launches` INTEGER NOT NULL, PRIMARY KEY(`dateKey`, `packageName`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_usage_daily_dateKey` ON `app_usage_daily` (`dateKey`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `usage_day_summary` (`dateKey` TEXT NOT NULL, `totalMs` INTEGER NOT NULL, " +
+                        "`unlocks` INTEGER NOT NULL, `launches` INTEGER NOT NULL, `hourlyCsv` TEXT NOT NULL, " +
+                        "`syncedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`dateKey`))"
+                )
+            }
+        }
+
+        /** The old default model ID doesn't exist on Mistral (HTTP 400 "Invalid model"). */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE `ai_coach_config` SET `modelId` = 'mistral-small-latest' " +
+                        "WHERE `modelId` LIKE 'deepseek%' OR TRIM(`modelId`) = ''"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: CellLockDatabase? = null
 
@@ -283,7 +331,7 @@ abstract class CellLockDatabase : RoomDatabase() {
                     CellLockDatabase::class.java,
                     "cell_lock.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

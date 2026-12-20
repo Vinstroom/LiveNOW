@@ -46,6 +46,8 @@ object TaskAlarmEngine {
             if (isSnooze && task?.isCompletedToday == true) return
             // Daily goal (e.g. 2.5 L of water) already reached → no more reminders today.
             if (task != null && task.isQuantified && task.isCompletedToday) return
+            // Meal already told to Meek → no "¿Ya desayunaste?".
+            if (task != null && task.isMealTask && task.isCompletedToday) return
         }
 
         repository.recordResponse(alarmId, AlarmResponse.PENDING)

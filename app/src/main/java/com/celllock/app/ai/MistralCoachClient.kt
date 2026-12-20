@@ -26,7 +26,9 @@ data class CoachTelemetrySnapshot(
     val lockedApps: List<LockedApp>,
     val profile: BodyProfile,
     val recentWeights: List<WeightRecord>,
-    val weighedInToday: Boolean
+    val weighedInToday: Boolean,
+    /** Alimentación + uso total del teléfono, already formatted as bullet lines. */
+    val extraContext: String = ""
 )
 
 sealed interface MistralResult {
@@ -34,8 +36,24 @@ sealed interface MistralResult {
     data class Error(val message: String) : MistralResult
 }
 
+/** Valid Mistral chat model IDs; old/unknown IDs fall back to [DEFAULT]. */
+object MistralModels {
+    const val DEFAULT = "mistral-small-latest"
+    val PRESETS = listOf("mistral-small-latest", "mistral-medium-latest", "mistral-large-latest")
+
+    /** The old default ("deepseek-v4.1-flash-1017") never existed on Mistral → HTTP 400. */
+    fun resolve(modelId: String): String {
+        val id = modelId.trim()
+        return if (id.isBlank() || id.startsWith("deepseek", ignoreCase = true)) DEFAULT else id
+    }
+
+    /** Mistral answers 400 "Invalid model" for unknown IDs. */
+    fun isInvalidModelError(code: Int, body: String): Boolean =
+        (code == 400 || code == 404) && body.contains("model", ignoreCase = true)
+}
+
 /**
- * Native HTTP client for Mistral API (hosting DeepSeek V4.1 Flash: deepseek-v4.1-flash-1017).
+ * Native HTTP client for Mistral API.
  * Uses zero external networking libraries.
  */
 object MistralCoachClient {
@@ -60,7 +78,7 @@ object MistralCoachClient {
 
         return callMistral(
             apiKey = apiKey,
-            modelId = config.modelId.ifBlank { "deepseek-v4.1-flash-1017" },
+            modelId = MistralModels.resolve(config.modelId),
             mascotName = config.mascotName.ifBlank { "Meek" },
             history = emptyList(),
             userMessage = prompt,
@@ -76,12 +94,12 @@ object MistralCoachClient {
     ): MistralResult {
         val apiKey = config.mistralApiKey.trim()
         if (apiKey.isBlank()) {
-            return MistralResult.Error("Configurá tu API key de Mistral en Ajustes para chatear con DeepSeek V4.1 Flash.")
+            return MistralResult.Error("Configurá tu API key de Mistral en Ajustes para chatear con Meek.")
         }
 
         return callMistral(
             apiKey = apiKey,
-            modelId = config.modelId.ifBlank { "deepseek-v4.1-flash-1017" },
+            modelId = MistralModels.resolve(config.modelId),
             mascotName = config.mascotName.ifBlank { "Meek" },
             history = history.takeLast(8),
             userMessage = userQuestion,
@@ -189,9 +207,13 @@ object MistralCoachClient {
                     JSONObject(rawResponse).optString("message")
                         .ifBlank { JSONObject(rawResponse).optJSONObject("error")?.optString("message").orEmpty() }
                 }.getOrDefault("")
+                // Wrong model ID saved in Ajustes → retry once with the default model.
+                if (MistralModels.isInvalidModelError(code, rawResponse) && modelId != MistralModels.DEFAULT) {
+                    return@withContext callMistral(apiKey, MistralModels.DEFAULT, mascotName, history, userMessage, snapshot)
+                }
                 val friendly = when (code) {
                     401 -> "API key de Mistral inválida (401). Revisala en Seguridad y acceso."
-                    404 -> "Modelo '$modelId' no encontrado en Mistral (404). Probá otro ID en Ajustes."
+                    400, 404 -> "Modelo '$modelId' inválido en Mistral ($code). Elegí mistral-small-latest en Ajustes."
                     429 -> "Límite de requests alcanzado en Mistral (429). Reintentá en unos segundos."
                     else -> "Error Mistral ($code): ${errDetail.ifBlank { rawResponse.take(120) }}"
                 }
@@ -257,6 +279,7 @@ object MistralCoachClient {
             appendLine("- Tareas pendientes: ${pendingTasks.joinToString(", ").ifBlank { "ninguna" }}")
             appendLine("- Uso de apps hoy: $appsSummary")
             appendLine("- Cuerpo y músculo: $bodySummary")
+            if (snapshot.extraContext.isNotBlank()) appendLine(snapshot.extraContext.trim())
         }
     }
 

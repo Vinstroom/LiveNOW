@@ -4,6 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,15 +108,50 @@ fun BadgeUnlockCelebration(
                     color = hero.tier.dark
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                BadgeEmblem(
-                    tier = hero.tier,
-                    icon = hero.category.icon,
-                    size = 170.dp,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = pop.value
-                        scaleY = pop.value
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(230.dp)) {
+                    // Rotating light rays behind the new crest
+                    val spin = rememberInfiniteTransition(label = "rays")
+                    val angle by spin.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing)),
+                        label = "rays_angle"
+                    )
+                    val rayColor = hero.tier.light
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val c = center
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(rayColor.copy(alpha = 0.7f), rayColor.copy(alpha = 0f)),
+                                center = c,
+                                radius = size.minDimension / 2f
+                            ),
+                            radius = size.minDimension / 2f
+                        )
+                        rotate(angle, c) {
+                            for (i in 0 until 14) {
+                                rotate(i * 360f / 14f, c) {
+                                    val ray = Path().apply {
+                                        moveTo(c.x - size.width * 0.035f, c.y)
+                                        lineTo(c.x, c.y - size.minDimension * 0.5f)
+                                        lineTo(c.x + size.width * 0.035f, c.y)
+                                        close()
+                                    }
+                                    drawPath(ray, rayColor.copy(alpha = 0.35f))
+                                }
+                            }
+                        }
                     }
-                )
+                    BadgeEmblem(
+                        tier = hero.tier,
+                        icon = hero.category.icon,
+                        size = 180.dp,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pop.value
+                            scaleY = pop.value
+                        }
+                    )
+                }
                 Text(
                     text = hero.category.rankTitle(hero.tier.level),
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),

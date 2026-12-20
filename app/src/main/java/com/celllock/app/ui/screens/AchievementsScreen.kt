@@ -1,6 +1,7 @@
 package com.celllock.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.components.dark
 import com.celllock.app.ui.components.icon
 import com.celllock.app.ui.components.light
+import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.InkMuted
 import com.celllock.app.ui.theme.InkPrimary
 import com.celllock.app.ui.theme.InkSecondary
@@ -144,11 +146,12 @@ private fun OverallRankCard(tier: BadgeTier?, earned: Int, total: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(dark, dark.copy(alpha = 0.75f), Color(0xFF111827))))
-            .padding(16.dp),
+            .background(Brush.linearGradient(listOf(Color(0xFF0B1220), dark.copy(alpha = 0.95f), Color(0xFF0B1220))))
+            .border(1.dp, (tier?.light ?: Color.White).copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BadgeEmblem(tier = tier, size = 104.dp, showNumeral = false, icon = com.celllock.app.domain.model.BadgeCategory.LEVEL.icon)
+        BadgeEmblem(tier = tier, size = 124.dp, showNumeral = false, icon = com.celllock.app.domain.model.BadgeCategory.LEVEL.icon)
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -182,53 +185,68 @@ private fun OverallRankCard(tier: BadgeTier?, earned: Int, total: Int) {
 private fun BadgeCategoryCard(status: BadgeStatus, onClick: () -> Unit) {
     val tier = status.tier
     val next = status.nextTier
+    val tint = tier?.light ?: PaperHover
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(PaperSubtle)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.45f), PaperSubtle, PaperSubtle)))
+            .border(1.dp, (tier?.dark ?: Hairline).copy(alpha = if (tier != null) 0.25f else 1f), RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BadgeEmblem(tier = tier, icon = status.category.icon, size = 72.dp)
-        Spacer(modifier = Modifier.width(12.dp))
+        BadgeEmblem(tier = tier, icon = status.category.icon, size = 88.dp)
+        Spacer(modifier = Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = status.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InkPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = tier?.displayName?.uppercase() ?: "BLOQUEADA",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                    color = tier?.dark ?: InkMuted
-                )
-            }
+            Text(
+                text = tier?.displayName?.uppercase() ?: "SIN RANGO",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = tier?.dark ?: InkMuted
+            )
+            Text(
+                text = status.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = InkPrimary
+            )
             Text(
                 text = status.category.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary
+                color = InkSecondary,
+                maxLines = 2
             )
             Spacer(modifier = Modifier.height(8.dp))
-            CleanProgressTrack(
-                progress = status.progressToNext,
-                color = (next ?: tier)?.dark ?: InkPrimary,
-                trackColor = PaperHover,
-                height = 5.dp
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (next == null) {
-                    "${status.category.formatValue(status.value)} · rango máximo"
-                } else {
-                    "${status.value} / ${status.category.formatValue(status.nextThreshold ?: 0)} → ${next.displayName}"
-                },
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = InkMuted
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    CleanProgressTrack(
+                        progress = status.progressToNext,
+                        color = (next ?: tier)?.dark ?: InkPrimary,
+                        trackColor = Color.White,
+                        height = 6.dp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (next == null) {
+                            "${status.category.formatValue(status.value)} · rango máximo"
+                        } else {
+                            "${status.value} / ${status.category.formatValue(status.nextThreshold ?: 0)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                        color = InkMuted
+                    )
+                }
+                if (next != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BadgeEmblem(tier = next, size = 34.dp, showNumeral = false, animated = false)
+                        Text(
+                            text = next.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = next.dark
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -270,7 +288,7 @@ private fun BadgeLadderDialog(status: BadgeStatus, onDismiss: () -> Unit) {
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BadgeEmblem(tier = if (unlocked) tier else null, icon = status.category.icon, size = 46.dp, showNumeral = false)
+                        BadgeEmblem(tier = tier, icon = status.category.icon, size = 54.dp, showNumeral = false, animated = false)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

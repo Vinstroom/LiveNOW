@@ -1133,7 +1133,8 @@ class AlarmsViewModel(
         daysMask: Int,
         promptText: String,
         snoozeMinutes: Int,
-        amount: Int
+        amount: Int,
+        sound: com.celllock.app.alarms.AlarmSound = com.celllock.app.alarms.AlarmSounds.DEFAULT
     ) {
         viewModelScope.launch {
             val existing = uiState.value.alarms.find { it.id == alarmId }
@@ -1147,7 +1148,9 @@ class AlarmsViewModel(
                     promptText = promptText,
                     snoozeMinutes = snoozeMinutes,
                     isEnabled = existing?.isEnabled ?: true,
-                    amount = amount
+                    amount = amount,
+                    soundUri = sound.uri,
+                    soundTitle = sound.title
                 )
             )
             alarmRepository.getAlarm(savedId)?.let { TaskAlarmScheduler.schedule(appContext, it) }
@@ -1191,7 +1194,9 @@ class AlarmsViewModel(
                         daysMask = plan.daysMask,
                         promptText = plan.promptText,
                         snoozeMinutes = plan.snoozeMinutes,
-                        amount = if (plan.targetAmount > 0) plan.amountPerReminder else 0
+                        amount = if (plan.targetAmount > 0) plan.amountPerReminder else 0,
+                        soundUri = plan.sound.uri,
+                        soundTitle = plan.sound.title
                     )
                 )
                 alarmRepository.getAlarm(savedId)?.let { TaskAlarmScheduler.schedule(appContext, it) }
@@ -1249,5 +1254,6 @@ data class ReminderPlan(
     val daysMask: Int,
     val promptText: String,
     val snoozeMinutes: Int,
-    val replaceExisting: Boolean
+    val replaceExisting: Boolean,
+    val sound: com.celllock.app.alarms.AlarmSound = com.celllock.app.alarms.AlarmSounds.DEFAULT
 )

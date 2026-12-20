@@ -78,7 +78,8 @@ object TaskAlarmNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val notification = NotificationCompat.Builder(context, if (silent) QUIET_CHANNEL_ID else CHANNEL_ID)
+        val channelId = if (silent) QUIET_CHANNEL_ID else AlarmSounds.channelFor(context, alarm.sound)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_mascot)
             .setContentTitle("EY! 👋 $mascotName te pregunta")
             .setContentText(alarm.question)

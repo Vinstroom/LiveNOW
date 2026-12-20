@@ -1,5 +1,9 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.alarms.AlarmSound
+import com.celllock.app.alarms.AlarmSounds
+import com.celllock.app.alarms.sound
+
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -149,7 +153,8 @@ private data class PlanDraft(
     val times: List<Pair<Int, Int>> = emptyList(),
     val daysMask: Int = TaskAlarm.EVERY_DAY_MASK,
     val prompt: String = "",
-    val snooze: Int = 10
+    val snooze: Int = 10,
+    val sound: AlarmSound = AlarmSounds.DEFAULT
 )
 
 private data class PlanTemplate(
@@ -243,7 +248,8 @@ fun AlarmsScreen(
             times = alarms.map { it.hour to it.minute },
             daysMask = first?.daysMask ?: TaskAlarm.EVERY_DAY_MASK,
             prompt = first?.promptText.orEmpty(),
-            snooze = first?.snoozeMinutes ?: 10
+            snooze = first?.snoozeMinutes ?: 10,
+            sound = first?.sound ?: AlarmSounds.DEFAULT
         )
     }
 
@@ -378,7 +384,7 @@ fun AlarmsScreen(
                 editingAlarm = null
                 addingForTask = null
             },
-            onSave = { hour, minute, daysMask, prompt, snooze, amount ->
+            onSave = { hour, minute, daysMask, prompt, snooze, amount, sound ->
                 viewModel.saveAlarm(
                     alarmId = editingAlarm?.id ?: 0L,
                     taskId = singleTask.id,
@@ -387,7 +393,8 @@ fun AlarmsScreen(
                     daysMask = daysMask,
                     promptText = prompt,
                     snoozeMinutes = snooze,
-                    amount = amount
+                    amount = amount,
+                    sound = sound
                 )
                 editingAlarm = null
                 addingForTask = null
@@ -617,10 +624,11 @@ private fun AlarmTimeRow(
                 }
             }
             Text(
-                text = "${alarmDaysLabel(alarm.daysMask)} · ${alarm.question}",
+                text = "${alarmDaysLabel(alarm.daysMask)} · ${alarm.question}" +
+                    (if (!alarm.sound.isDefault) "\n♪ ${alarm.sound.displayTitle}" else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = InkMuted,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -877,6 +885,7 @@ private fun ReminderPlanEditor(
     var daysMask by remember { mutableIntStateOf(initial.daysMask) }
     var prompt by remember { mutableStateOf(initial.prompt) }
     var snooze by remember { mutableIntStateOf(initial.snooze) }
+    var sound by remember { mutableStateOf(initial.sound) }
     var fromMin by remember { mutableIntStateOf(9 * 60) }
     var toMin by remember { mutableIntStateOf(21 * 60) }
     var everyHours by remember { mutableIntStateOf(3) }
@@ -968,7 +977,8 @@ private fun ReminderPlanEditor(
                                     daysMask = daysMask,
                                     promptText = prompt,
                                     snoozeMinutes = snooze,
-                                    replaceExisting = replaceExisting
+                                    replaceExisting = replaceExisting,
+                                    sound = sound
                                 )
                             )
                         },
@@ -1289,6 +1299,12 @@ private fun ReminderPlanEditor(
                         ChoiceChips(listOf(5, 10, 15, 30), snooze, { "$it min" }) { snooze = it }
                     }
 
+                    // 6. Sound
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("6 · Sonido", "Wind, Fighting Spirit, tonos del sistema, tus canciones o Spotify.")
+                        AlarmSoundRow(sound = sound, onChange = { sound = it })
+                    }
+
                     if (existingCount > 0) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1342,12 +1358,13 @@ private fun SingleAlarmDialog(
     initialAlarm: TaskAlarm?,
     siblingAlarm: TaskAlarm?,
     onDismiss: () -> Unit,
-    onSave: (hour: Int, minute: Int, daysMask: Int, prompt: String, snooze: Int, amount: Int) -> Unit
+    onSave: (hour: Int, minute: Int, daysMask: Int, prompt: String, snooze: Int, amount: Int, sound: AlarmSound) -> Unit
 ) {
     val template = initialAlarm ?: siblingAlarm
     var daysMask by remember { mutableIntStateOf(template?.daysMask ?: TaskAlarm.EVERY_DAY_MASK) }
     var prompt by remember { mutableStateOf(template?.promptText ?: "") }
     var snooze by remember { mutableIntStateOf(template?.snoozeMinutes ?: 10) }
+    var sound by remember { mutableStateOf(template?.sound ?: AlarmSounds.DEFAULT) }
     var amountText by remember {
         mutableStateOf(
             (initialAlarm?.amount?.takeIf { it > 0 } ?: task.effectiveStep.takeIf { task.isQuantified })
@@ -1406,6 +1423,7 @@ private fun SingleAlarmDialog(
                 DaysSelector(daysMask) { daysMask = it }
                 Text("Posponer", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
                 ChoiceChips(listOf(5, 10, 15, 30), snooze, { "$it min" }) { snooze = it }
+                AlarmSoundRow(sound = sound, onChange = { sound = it })
             }
         },
         confirmButton = {
@@ -1417,7 +1435,8 @@ private fun SingleAlarmDialog(
                         daysMask,
                         prompt,
                         snooze,
-                        if (task.isQuantified) amountText.toIntOrNull() ?: 0 else 0
+                        if (task.isQuantified) amountText.toIntOrNull() ?: 0 else 0,
+                        sound
                     )
                 },
                 enabled = daysMask != 0,

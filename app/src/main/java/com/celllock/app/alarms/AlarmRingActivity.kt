@@ -80,6 +80,15 @@ class AlarmRingActivity : ComponentActivity() {
         private const val RING_TIMEOUT_MS = 10 * 60_000L
         private const val SPEECH_HEAD_START_MS = 2_600L
 
+        private const val ACTION_REFRONT = "com.celllock.app.alarm.REFRONT"
+        private const val SPOTIFY_REFRONT_MS = 1_800L
+        private const val SPOTIFY_FALLBACK_MS = 3_500L
+
+        fun refrontIntent(context: Context): Intent =
+            Intent(context, AlarmRingActivity::class.java)
+                .setAction(ACTION_REFRONT)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
         fun createIntent(context: Context, alarmId: Long, ringInApp: Boolean = false): Intent =
             Intent(context, AlarmRingActivity::class.java).apply {
                 putExtra(TaskAlarmScheduler.EXTRA_ALARM_ID, alarmId)
@@ -98,6 +107,7 @@ class AlarmRingActivity : ComponentActivity() {
     private var answered by mutableStateOf<AlarmResponse?>(null)
 
     private var mediaPlayer: MediaPlayer? = null
+    private var spotifyStarted = false
     private var vibrator: Vibrator? = null
     private var ringJob: Job? = null
 
@@ -132,6 +142,8 @@ class AlarmRingActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Just coming back to the front after starting Spotify: keep the current state.
+        if (intent.action == ACTION_REFRONT) return
         setIntent(intent)
         answered = null
         handleIntent(intent)
@@ -178,21 +190,23 @@ class AlarmRingActivity : ComponentActivity() {
     }
 
     private fun playAlarmSound() {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        runCatching {
-            mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(this@AlarmRingActivity, uri)
-                isLooping = true
-                prepare()
-                start()
+        val sound = alarm?.sound ?: AlarmSounds.DEFAULT
+        if (sound.isSpotify && AlarmSounds.launchSpotify(this, sound)) {
+            spotifyStarted = true
+            lifecycleScope.launch {
+                // Spotify comes to the front to start the song; bring the alarm back on top.
+                delay(SPOTIFY_REFRONT_MS)
+                if (answered == null) {
+                    runCatching { startActivity(refrontIntent(this@AlarmRingActivity)) }
+                }
+                delay(SPOTIFY_FALLBACK_MS)
+                // Nothing playing (no Premium, logged out, phone locked…) → normal alarm.
+                if (answered == null && !AlarmSounds.isMusicPlaying(this@AlarmRingActivity)) {
+                    mediaPlayer = AlarmSounds.createPlayer(this@AlarmRingActivity, AlarmSounds.DEFAULT, asAlarm = true, loop = true)
+                }
             }
+        } else {
+            mediaPlayer = AlarmSounds.createPlayer(this, sound, asAlarm = true, loop = true)
         }
         runCatching {
             val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -214,6 +228,10 @@ class AlarmRingActivity : ComponentActivity() {
         mediaPlayer = null
         runCatching { vibrator?.cancel() }
         vibrator = null
+        if (spotifyStarted) {
+            spotifyStarted = false
+            runCatching { AlarmSounds.pauseMedia(this) }
+        }
     }
 
     private fun onAnswer(response: AlarmResponse) {

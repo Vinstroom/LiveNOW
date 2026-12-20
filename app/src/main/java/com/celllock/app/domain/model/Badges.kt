@@ -19,7 +19,7 @@ enum class BadgeTier(
     DIAMOND("Diamante", 0xFF3552B8, 0xFFB6CCFF, 200),
     MASTER("Maestro", 0xFF6E2C98, 0xFFDDA6FF, 300),
     GRANDMASTER("Gran Maestro", 0xFF9A1D27, 0xFFFF9C8F, 450),
-    CHALLENGER("Retador", 0xFF1D4F86, 0xFFFFE08A, 700);
+    CHALLENGER("Retador", 0xFF1D4F86, 0xFF8CC4FF, 700);
 
     /** 1-based level inside a category (Hierro = 1 … Retador = 10). */
     val level: Int get() = ordinal + 1

@@ -242,7 +242,10 @@ data class TaskAlarm(
     val todaySnoozeCount: Int = 0,
     /** Amount added to the task's daily goal when answered "Sí" (0 = just tick the task). */
     val amount: Int = 0,
-    val unit: String = ""
+    val unit: String = "",
+    /** See [com.celllock.app.alarms.AlarmSound]; "" = phone alarm tone. */
+    val soundUri: String = "",
+    val soundTitle: String = ""
 ) {
     val amountLabel: String
         get() = if (amount > 0) formatQuantity(amount, unit) else ""

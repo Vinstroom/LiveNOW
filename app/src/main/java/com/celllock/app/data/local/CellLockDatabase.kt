@@ -30,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FocusSessionEntity::class,
         BadgeUnlockEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class CellLockDatabase : RoomDatabase() {
@@ -266,6 +266,13 @@ abstract class CellLockDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `task_alarms` ADD COLUMN `soundUri` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `task_alarms` ADD COLUMN `soundTitle` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: CellLockDatabase? = null
 
@@ -276,7 +283,7 @@ abstract class CellLockDatabase : RoomDatabase() {
                     CellLockDatabase::class.java,
                     "cell_lock.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

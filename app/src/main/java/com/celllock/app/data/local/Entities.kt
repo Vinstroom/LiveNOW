@@ -121,7 +121,9 @@ data class TaskAlarmEntity(
     val promptText: String,
     val snoozeMinutes: Int,
     val isEnabled: Boolean,
-    val amount: Int = 0
+    val amount: Int = 0,
+    val soundUri: String = "",
+    val soundTitle: String = ""
 )
 
 /** One row per alarm per day holding the latest answer (Sí / No / Posponer). */
@@ -544,6 +546,8 @@ fun TaskAlarmEntity.toDomain(
     unit: String = ""
 ): TaskAlarm = TaskAlarm(
     amount = amount,
+    soundUri = soundUri,
+    soundTitle = soundTitle,
     unit = unit,
     id = id,
     taskId = taskId,
@@ -569,5 +573,7 @@ fun TaskAlarm.toEntity(): TaskAlarmEntity = TaskAlarmEntity(
     promptText = promptText.trim(),
     snoozeMinutes = snoozeMinutes.coerceIn(1, 120),
     isEnabled = isEnabled,
-    amount = amount.coerceAtLeast(0)
+    amount = amount.coerceAtLeast(0),
+    soundUri = soundUri,
+    soundTitle = soundTitle
 )

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,20 +53,25 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.domain.model.DailyTask
+import com.celllock.app.domain.model.TaskAlarm
 import com.celllock.app.ui.components.CelebrationSoundPlayer
+import com.celllock.app.ui.components.CleanProgressTrack
 import com.celllock.app.ui.components.ConfettiBurstOverlay
 import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.QuietEmptyState
 import com.celllock.app.ui.components.QuietXpTag
+import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.HairlineStrong
 import com.celllock.app.ui.theme.InkMuted
 import com.celllock.app.ui.theme.InkPrimary
 import com.celllock.app.ui.theme.InkSecondary
+import com.celllock.app.ui.theme.MonoFont
 import com.celllock.app.ui.theme.PaperHover
 import com.celllock.app.ui.theme.PaperSubtle
 import com.celllock.app.ui.theme.PaperWhite
@@ -77,6 +83,7 @@ import com.celllock.app.ui.viewmodel.TasksViewModel
 fun TasksScreen(
     viewModel: TasksViewModel,
     addTrigger: Int = 0,
+    onOpenAlarms: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -161,6 +168,8 @@ fun TasksScreen(
             ) { index, task ->
                 FlatTaskRow(
                     task = task,
+                    alarms = uiState.alarmsByTask[task.id].orEmpty(),
+                    onOpenAlarms = onOpenAlarms,
                     canMoveUp = index > 0,
                     canMoveDown = index < uiState.tasks.lastIndex,
                     onToggleCompleted = {
@@ -178,6 +187,14 @@ fun TasksScreen(
                         }
                         viewModel.toggleTaskCompletion(task)
                     },
+                    onAddDose = {
+                        CelebrationSoundPlayer.playTaskCompleteChime(context)
+                        if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
+                            confettiBurstKey += 1
+                        }
+                        viewModel.addDose(task)
+                    },
+                    onUndoDose = { viewModel.undoDose(task) },
                     onToggleEnabled = { viewModel.toggleTaskEnabled(task) },
                     onMoveUp = { viewModel.moveTaskUp(index) },
                     onMoveDown = { viewModel.moveTaskDown(index) },
@@ -201,12 +218,15 @@ fun TasksScreen(
         TaskEditorDialog(
             initialTask = editingTask,
             onDismiss = { showDialog = false },
-            onSave = { title, description, xp ->
+            onSave = { title, description, xp, target, step, unit ->
                 viewModel.addOrUpdateTask(
                     id = editingTask?.id ?: 0L,
                     title = title,
                     description = description,
-                    xpReward = xp
+                    xpReward = xp,
+                    targetAmount = target,
+                    stepAmount = step,
+                    unit = unit
                 )
                 showDialog = false
             }
@@ -217,6 +237,10 @@ fun TasksScreen(
 @Composable
 private fun FlatTaskRow(
     task: DailyTask,
+    alarms: List<TaskAlarm>,
+    onOpenAlarms: () -> Unit,
+    onAddDose: () -> Unit,
+    onUndoDose: () -> Unit,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onToggleCompleted: () -> Unit,
@@ -277,14 +301,51 @@ private fun FlatTaskRow(
                     color = InkMuted
                 )
             }
+            if (task.isQuantified) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = task.progressLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = MonoFont,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CleanProgressTrack(
+                        progress = task.progressFraction,
+                        color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary,
+                        trackColor = Hairline,
+                        height = 5.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            if (alarms.isNotEmpty()) {
+                TaskAlarmChips(alarms = alarms, onClick = onOpenAlarms)
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        QuietXpTag(
-            xp = task.xpReward,
-            color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
-        )
+        if (task.isQuantified && task.isEnabled) {
+            Text(
+                text = "+${task.formatAmount(task.effectiveStep)}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = PaperWhite,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(InkPrimary)
+                    .clickable(onClick = onAddDose)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        } else {
+            QuietXpTag(
+                xp = task.xpReward,
+                color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
+            )
+        }
 
         Box {
             IconButton(
@@ -308,6 +369,22 @@ private fun FlatTaskRow(
                     onClick = {
                         menuExpanded = false
                         onEdit()
+                    }
+                )
+                if (task.isQuantified && task.progressToday > 0) {
+                    DropdownMenuItem(
+                        text = { Text("Deshacer última toma", color = InkPrimary) },
+                        onClick = {
+                            menuExpanded = false
+                            onUndoDose()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(if (alarms.isEmpty()) "Agregar recordatorios ⏰" else "Recordatorios ⏰", color = InkPrimary) },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenAlarms()
                     }
                 )
                 DropdownMenuItem(
@@ -347,14 +424,49 @@ private fun FlatTaskRow(
     }
 }
 
+/** "⏰ 13:00 /SÍ ✓" — each alarm of the task with today's answer. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskAlarmChips(alarms: List<TaskAlarm>, onClick: () -> Unit) {
+    FlowRow(
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        alarms.forEach { alarm ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.alpha(if (alarm.isEnabled) 1f else 0.45f)
+            ) {
+                Text(
+                    text = "⏰ ${alarm.timeLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSecondary
+                )
+                alarmResponseTag(alarm.todayResponse)?.let { (label, color) ->
+                    SlashTag(text = label, color = color)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskEditorDialog(
     initialTask: DailyTask?,
     onDismiss: () -> Unit,
-    onSave: (title: String, description: String, xpReward: Int) -> Unit
+    onSave: (title: String, description: String, xpReward: Int, target: Int, step: Int, unit: String) -> Unit
 ) {
     var title by remember { mutableStateOf(initialTask?.title ?: "") }
+    var hasGoal by remember { mutableStateOf(initialTask?.isQuantified == true) }
+    var targetText by remember { mutableStateOf(initialTask?.targetAmount?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var stepText by remember { mutableStateOf(initialTask?.stepAmount?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var unit by remember { mutableStateOf(initialTask?.unit.orEmpty()) }
     var description by remember { mutableStateOf(initialTask?.description ?: "") }
     var xpReward by remember { mutableIntStateOf(initialTask?.xpReward ?: 15) }
     val xpOptions = listOf(10, 15, 25, 50)
@@ -407,6 +519,54 @@ private fun TaskEditorDialog(
                         cursorColor = InkPrimary
                     )
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Meta diaria con cantidad", style = MaterialTheme.typography.labelLarge, color = InkPrimary)
+                        Text("Ej: 2500 ml de agua de a 500 ml", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    }
+                    Switch(
+                        checked = hasGoal,
+                        onCheckedChange = { hasGoal = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PaperWhite,
+                            checkedTrackColor = InkPrimary,
+                            uncheckedThumbColor = InkSecondary,
+                            uncheckedTrackColor = PaperHover,
+                            uncheckedBorderColor = HairlineStrong
+                        )
+                    )
+                }
+                if (hasGoal) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = targetText,
+                            onValueChange = { v -> targetText = v.filter { it.isDigit() }.take(6) },
+                            label = { Text("Meta") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        OutlinedTextField(
+                            value = stepText,
+                            onValueChange = { v -> stepText = v.filter { it.isDigit() }.take(6) },
+                            label = { Text("Por vez") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = { unit = it.take(12) },
+                            label = { Text("Unidad") },
+                            placeholder = { Text("ml") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.9f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Recompensa",
@@ -443,8 +603,18 @@ private fun TaskEditorDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(title, description, xpReward) },
-                enabled = title.trim().isNotEmpty(),
+                onClick = {
+                    val target = if (hasGoal) targetText.toIntOrNull() ?: 0 else 0
+                    onSave(
+                        title,
+                        description,
+                        xpReward,
+                        target,
+                        if (target > 0) stepText.toIntOrNull() ?: 0 else 0,
+                        if (target > 0) unit else ""
+                    )
+                },
+                enabled = title.trim().isNotEmpty() && (!hasGoal || (targetText.toIntOrNull() ?: 0) > 0),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = InkPrimary,

@@ -15,7 +15,58 @@ data class DailyTask(
     val orderIndex: Int = 0,
     val isEnabled: Boolean = true,
     val isCompletedToday: Boolean = false,
-    val isWeighInTask: Boolean = false
+    val isWeighInTask: Boolean = false,
+    /** Daily goal, e.g. 2500 (ml). 0 = plain check-off task. */
+    val targetAmount: Int = 0,
+    /** How much one "dose" adds, e.g. 500 (ml). */
+    val stepAmount: Int = 0,
+    val unit: String = "",
+    /** Sum of today's progress entries. */
+    val progressToday: Int = 0
+) {
+    val isQuantified: Boolean
+        get() = targetAmount > 0
+
+    val progressFraction: Float
+        get() = if (targetAmount > 0) (progressToday.toFloat() / targetAmount).coerceIn(0f, 1f) else 0f
+
+    val effectiveStep: Int
+        get() = when {
+            stepAmount > 0 -> stepAmount
+            targetAmount > 0 -> (targetAmount / 5).coerceAtLeast(1)
+            else -> 0
+        }
+
+    fun formatAmount(value: Int): String = formatQuantity(value, unit)
+
+    val progressLabel: String
+        get() {
+            val inLiters = unit.trim().equals("ml", ignoreCase = true) && targetAmount >= 1000
+            val done = if (inLiters) formatLiters(progressToday) else progressToday.toString()
+            return "$done / ${formatAmount(targetAmount)}"
+        }
+}
+
+/** 2500 ml → "2.5 L", 500 ml → "500 ml", 3 vasos → "3 vasos". */
+fun formatQuantity(value: Int, unit: String, withUnit: Boolean = true): String {
+    val u = unit.trim()
+    if (u.equals("ml", ignoreCase = true) && value >= 1000) {
+        val text = formatLiters(value)
+        return if (withUnit) "$text L" else text
+    }
+    return if (withUnit && u.isNotEmpty()) "$value $u" else "$value"
+}
+
+/** 2500 → "2.5", 3000 → "3", 500 → "0.5" (ml expressed in liters). */
+fun formatLiters(ml: Int): String =
+    if (ml % 1000 == 0) "${ml / 1000}"
+    else String.format(java.util.Locale.US, "%.2f", ml / 1000.0).trimEnd('0').trimEnd('.')
+
+/** Result of adding a dose to a quantified task. */
+data class TaskProgressUpdate(
+    val task: DailyTask,
+    val newTotal: Int,
+    val newlyCompleted: Boolean
 )
 
 data class GateMessage(
@@ -165,3 +216,53 @@ data class CoachChatMessage(
     val text: String,
     val timestampMillis: Long = System.currentTimeMillis()
 )
+
+// ---------- Task alarms (recurring reminders) ----------
+
+enum class AlarmResponse {
+    /** Alarm rang today but hasn't been answered yet. */
+    PENDING,
+    YES,
+    NO,
+    SNOOZED
+}
+
+data class TaskAlarm(
+    val id: Long = 0,
+    val taskId: Long,
+    val taskTitle: String = "",
+    val hour: Int,
+    val minute: Int,
+    /** Bit 0 = Monday … bit 6 = Sunday (java.time.DayOfWeek.value - 1). */
+    val daysMask: Int = EVERY_DAY_MASK,
+    val promptText: String = "",
+    val snoozeMinutes: Int = 10,
+    val isEnabled: Boolean = true,
+    val todayResponse: AlarmResponse? = null,
+    val todaySnoozeCount: Int = 0,
+    /** Amount added to the task's daily goal when answered "Sí" (0 = just tick the task). */
+    val amount: Int = 0,
+    val unit: String = ""
+) {
+    val amountLabel: String
+        get() = if (amount > 0) formatQuantity(amount, unit) else ""
+
+    val timeLabel: String
+        get() = String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
+
+    /** The question the mascot asks when the alarm rings. */
+    val question: String
+        get() = promptText.trim().ifBlank {
+            if (amount > 0) "¿Ya hiciste tus $amountLabel de \"$taskTitle\"?"
+            else "¿Ya hiciste \"$taskTitle\"?"
+        }
+
+    fun isScheduledOn(dayOfWeek: java.time.DayOfWeek): Boolean =
+        daysMask and (1 shl (dayOfWeek.value - 1)) != 0
+
+    companion object {
+        const val EVERY_DAY_MASK = 0b1111111
+        const val WEEKDAYS_MASK = 0b0011111
+        const val WEEKEND_MASK = 0b1100000
+    }
+}

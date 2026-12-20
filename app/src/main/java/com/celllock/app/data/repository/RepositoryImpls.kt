@@ -7,12 +7,15 @@ import com.celllock.app.data.local.CellLockDatabase
 import com.celllock.app.data.local.DailyAppUsageEntity
 import com.celllock.app.data.local.DailyTaskCompletionEntity
 import com.celllock.app.data.local.DailyTaskXpClaimEntity
+import com.celllock.app.data.local.TaskAlarmLogEntity
+import com.celllock.app.data.local.TaskProgressEntryEntity
 import com.celllock.app.data.local.toDomain
 import com.celllock.app.data.local.toEntity
 import com.celllock.app.data.security.PasswordHasher
 import com.celllock.app.domain.model.Achievement
 import com.celllock.app.domain.model.AiCoachConfig
 import com.celllock.app.domain.model.AiCoachInsight
+import com.celllock.app.domain.model.AlarmResponse
 import com.celllock.app.domain.model.AppSessionLog
 import com.celllock.app.domain.model.BodyProfile
 import com.celllock.app.domain.model.CoachChatMessage
@@ -21,6 +24,8 @@ import com.celllock.app.domain.model.DateUtils
 import com.celllock.app.domain.model.GateConfig
 import com.celllock.app.domain.model.GateMessage
 import com.celllock.app.domain.model.LockedApp
+import com.celllock.app.domain.model.TaskAlarm
+import com.celllock.app.domain.model.TaskProgressUpdate
 import com.celllock.app.domain.model.UserProgress
 import com.celllock.app.domain.model.WeightRecord
 import com.celllock.app.domain.repository.AiCoachRepository
@@ -30,6 +35,7 @@ import com.celllock.app.domain.repository.GateConfigRepository
 import com.celllock.app.domain.repository.GateMessageRepository
 import com.celllock.app.domain.repository.LockedAppRepository
 import com.celllock.app.domain.repository.ScaleRepository
+import com.celllock.app.domain.repository.TaskAlarmRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -40,17 +46,29 @@ class DailyTaskRepositoryImpl(private val db: CellLockDatabase) : DailyTaskRepos
     override fun observeTasksForDate(dateKey: String): Flow<List<DailyTask>> {
         return combine(
             dao.observeAll(),
-            dao.observeCompletionsForDate(dateKey)
-        ) { tasks, completions ->
+            dao.observeCompletionsForDate(dateKey),
+            dao.observeProgressForDate(dateKey)
+        ) { tasks, completions, progress ->
             val completedIds = completions.mapTo(HashSet()) { it.taskId }
-            tasks.map { it.toDomain(isCompletedToday = it.id in completedIds) }
+            val totals = progress.associate { it.taskId to it.total }
+            tasks.map {
+                it.toDomain(
+                    isCompletedToday = it.id in completedIds,
+                    progressToday = totals[it.id] ?: 0
+                )
+            }
         }
     }
 
     override suspend fun getEnabledTasksForDate(dateKey: String): List<DailyTask> {
         val tasks = dao.getEnabled()
         val completedIds = dao.getCompletionsForDate(dateKey).mapTo(HashSet()) { it.taskId }
-        return tasks.map { it.toDomain(isCompletedToday = it.id in completedIds) }
+        return tasks.map {
+            it.toDomain(
+                isCompletedToday = it.id in completedIds,
+                progressToday = if (it.targetAmount > 0) dao.getProgressTotal(it.id, dateKey) else 0
+            )
+        }
     }
 
     override suspend fun upsertTask(task: DailyTask): Long {
@@ -108,6 +126,173 @@ class DailyTaskRepositoryImpl(private val db: CellLockDatabase) : DailyTaskRepos
             orderedIds.forEachIndexed { index, id ->
                 dao.updateOrder(id, index)
             }
+        }
+    }
+
+    override suspend fun getTask(taskId: Long, dateKey: String): DailyTask? {
+        val entity = dao.getById(taskId) ?: return null
+        return entity.toDomain(
+            isCompletedToday = dao.getCompletion(taskId, dateKey) != null,
+            progressToday = dao.getProgressTotal(taskId, dateKey)
+        )
+    }
+
+    override suspend fun addProgress(
+        taskId: Long,
+        amount: Int,
+        dateKey: String,
+        alarmId: Long?
+    ): TaskProgressUpdate? {
+        if (amount <= 0) return null
+        return db.withTransaction {
+            val entity = dao.getById(taskId) ?: return@withTransaction null
+            dao.insertProgress(
+                TaskProgressEntryEntity(
+                    taskId = taskId,
+                    dateKey = dateKey,
+                    amount = amount,
+                    createdAtMillis = System.currentTimeMillis(),
+                    alarmId = alarmId
+                )
+            )
+            val total = dao.getProgressTotal(taskId, dateKey)
+            val alreadyCompleted = dao.getCompletion(taskId, dateKey) != null
+            val reachesGoal = entity.targetAmount > 0 && total >= entity.targetAmount
+            if (reachesGoal && !alreadyCompleted) {
+                dao.insertCompletion(
+                    DailyTaskCompletionEntity(
+                        taskId = taskId,
+                        dateKey = dateKey,
+                        completedAtMillis = System.currentTimeMillis()
+                    )
+                )
+            }
+            TaskProgressUpdate(
+                task = entity.toDomain(
+                    isCompletedToday = alreadyCompleted || reachesGoal,
+                    progressToday = total
+                ),
+                newTotal = total,
+                newlyCompleted = reachesGoal && !alreadyCompleted
+            )
+        }
+    }
+
+    override suspend fun undoLastProgress(taskId: Long, dateKey: String) {
+        db.withTransaction {
+            val entity = dao.getById(taskId) ?: return@withTransaction
+            dao.deleteLastProgress(taskId, dateKey)
+            val total = dao.getProgressTotal(taskId, dateKey)
+            if (entity.targetAmount > 0 && total < entity.targetAmount) {
+                dao.deleteCompletion(taskId, dateKey)
+            }
+        }
+    }
+
+    override suspend fun markTaskCompleted(taskId: Long, dateKey: String): Boolean {
+        return db.withTransaction {
+            if (dao.getById(taskId) == null) return@withTransaction false
+            if (dao.getCompletion(taskId, dateKey) != null) return@withTransaction false
+            dao.insertCompletion(
+                DailyTaskCompletionEntity(
+                    taskId = taskId,
+                    dateKey = dateKey,
+                    completedAtMillis = System.currentTimeMillis()
+                )
+            )
+            true
+        }
+    }
+}
+
+class TaskAlarmRepositoryImpl(private val db: CellLockDatabase) : TaskAlarmRepository {
+    private val dao = db.taskAlarmDao()
+    private val taskDao = db.dailyTaskDao()
+
+    override fun observeAlarms(dateKey: String): Flow<List<TaskAlarm>> {
+        return combine(
+            dao.observeAll(),
+            taskDao.observeAll(),
+            dao.observeLogsForDate(dateKey)
+        ) { alarms, tasks, logs ->
+            val tasksById = tasks.associateBy { it.id }
+            val logsByAlarm = logs.associateBy { it.alarmId }
+            alarms.map {
+                val task = tasksById[it.taskId]
+                it.toDomain(task?.title.orEmpty(), logsByAlarm[it.id], task?.unit.orEmpty())
+            }
+        }
+    }
+
+    override suspend fun getAlarms(dateKey: String): List<TaskAlarm> {
+        return dao.getAll().map { alarm ->
+            val task = taskDao.getById(alarm.taskId)
+            alarm.toDomain(
+                taskTitle = task?.title.orEmpty(),
+                todayLog = dao.getLog(alarm.id, dateKey),
+                unit = task?.unit.orEmpty()
+            )
+        }
+    }
+
+    override suspend fun getAlarm(alarmId: Long, dateKey: String): TaskAlarm? {
+        val alarm = dao.getById(alarmId) ?: return null
+        val task = taskDao.getById(alarm.taskId)
+        return alarm.toDomain(
+            taskTitle = task?.title.orEmpty(),
+            todayLog = dao.getLog(alarmId, dateKey),
+            unit = task?.unit.orEmpty()
+        )
+    }
+
+    override suspend fun upsertAlarm(alarm: TaskAlarm): Long {
+        val entity = alarm.toEntity()
+        return if (entity.id == 0L) {
+            dao.insert(entity)
+        } else {
+            val updatedRows = dao.update(entity)
+            if (updatedRows > 0) entity.id else dao.insert(entity)
+        }
+    }
+
+    override suspend fun deleteAlarm(alarmId: Long) {
+        dao.deleteById(alarmId)
+    }
+
+    override suspend fun deleteAlarmsForTask(taskId: Long): List<Long> {
+        return db.withTransaction {
+            val ids = dao.getForTask(taskId).map { it.id }
+            ids.forEach { dao.deleteById(it) }
+            ids
+        }
+    }
+
+    override suspend fun setAlarmEnabled(alarmId: Long, enabled: Boolean) {
+        dao.setEnabled(alarmId, enabled)
+    }
+
+    override suspend fun recordResponse(alarmId: Long, response: AlarmResponse, dateKey: String) {
+        db.withTransaction {
+            val alarm = dao.getById(alarmId) ?: return@withTransaction
+            val existing = dao.getLog(alarmId, dateKey)
+            // A new ring resets "No"/"Posponer" to "sin responder", but never erases a "Sí".
+            if (response == AlarmResponse.PENDING &&
+                existing?.response == AlarmResponse.YES.name
+            ) {
+                return@withTransaction
+            }
+            val snoozeCount = (existing?.snoozeCount ?: 0) +
+                if (response == AlarmResponse.SNOOZED) 1 else 0
+            dao.upsertLog(
+                TaskAlarmLogEntity(
+                    alarmId = alarmId,
+                    dateKey = dateKey,
+                    taskId = alarm.taskId,
+                    response = response.name,
+                    respondedAtMillis = System.currentTimeMillis(),
+                    snoozeCount = snoozeCount
+                )
+            )
         }
     }
 }

@@ -87,6 +87,8 @@ import com.celllock.app.ui.components.AsciiSkyBackdrop
 import com.celllock.app.ui.components.CelebrationSoundPlayer
 import com.celllock.app.ui.components.CellLockMark
 import com.celllock.app.ui.components.CellLockMascot
+import com.celllock.app.ui.components.SpeechText
+import com.celllock.app.ui.components.rememberMascotSpeech
 import com.celllock.app.ui.components.CleanProgressTrack
 import com.celllock.app.ui.components.ConfettiBurstOverlay
 import com.celllock.app.ui.components.CountdownRing
@@ -314,24 +316,19 @@ internal fun LockGateScreen(
         }
     }
 
-    // ASCII Sky backdrop + ONE single crisp floating white paper sheet
-    Box(modifier = Modifier.fillMaxSize()) {
-        AsciiSkyBackdrop()
-
+    // Full-bleed white sheet, edge to edge
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PaperWhite)
+    ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 14.dp, vertical = 14.dp)
-                .shadow(
-                    elevation = 18.dp,
-                    shape = RoundedCornerShape(26.dp),
-                    ambientColor = Color(0x280F172A),
-                    spotColor = Color(0x320F172A)
-                ),
-            shape = RoundedCornerShape(26.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             color = PaperWhite
         ) {
             AnimatedContent(
@@ -405,17 +402,20 @@ internal fun LockGateScreen(
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val gateSpeech = rememberMascotSpeech(
+                                        "${mascotName}: ${mascotInsight?.message.orEmpty()}"
+                                    )
                                     CellLockMascot(
                                         mood = mascotInsight?.mood ?: MascotMood.STRICT,
-                                        size = 34.dp
+                                        size = 64.dp,
+                                        talking = gateSpeech.isTalking
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "${mascotName}: ${mascotInsight?.message.orEmpty()}",
+                                    SpeechText(
+                                        speech = gateSpeech,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = InkSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 3
                                     )
                                 }
                             }
@@ -1314,7 +1314,7 @@ private fun DemoCompleteContent(
             )
         ) {
             Text(
-                text = "Volver a Cell Lock",
+                text = "Volver a Live NOW",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
         }

@@ -4,7 +4,10 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.core.app.NotificationManagerCompat
 import com.celllock.app.ai.CoachTelemetrySnapshot
+import com.celllock.app.alarms.TaskAlarmNotifier
+import com.celllock.app.alarms.TaskAlarmScheduler
 import com.celllock.app.ai.MistralCoachClient
 import com.celllock.app.ai.MistralResult
 import com.celllock.app.domain.AppContainer
@@ -22,6 +25,7 @@ import com.celllock.app.domain.model.GateMessage
 import com.celllock.app.domain.model.InstalledAppInfo
 import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.domain.model.MascotMood
+import com.celllock.app.domain.model.TaskAlarm
 import com.celllock.app.domain.model.UserProgress
 import com.celllock.app.domain.model.WeightRecord
 import com.celllock.app.domain.repository.AiCoachRepository
@@ -31,6 +35,7 @@ import com.celllock.app.domain.repository.GateConfigRepository
 import com.celllock.app.domain.repository.GateMessageRepository
 import com.celllock.app.domain.repository.LockedAppRepository
 import com.celllock.app.domain.repository.ScaleRepository
+import com.celllock.app.domain.repository.TaskAlarmRepository
 import com.celllock.app.enforcement.PermissionHelper
 import com.celllock.app.enforcement.PermissionStatus
 import com.celllock.app.scale.BleScaleScanState
@@ -65,7 +70,14 @@ class CellLockViewModelFactory(
             modelClass.isAssignableFrom(TasksViewModel::class.java) -> TasksViewModel(
                 taskRepository = appContainer.taskRepository,
                 gateConfigRepository = appContainer.gateConfigRepository,
-                gamificationRepository = appContainer.gamificationRepository
+                gamificationRepository = appContainer.gamificationRepository,
+                alarmRepository = appContainer.taskAlarmRepository
+            ) as T
+
+            modelClass.isAssignableFrom(AlarmsViewModel::class.java) -> AlarmsViewModel(
+                appContext = appContext.applicationContext,
+                alarmRepository = appContainer.taskAlarmRepository,
+                taskRepository = appContainer.taskRepository
             ) as T
 
             modelClass.isAssignableFrom(MessagesViewModel::class.java) -> MessagesViewModel(
@@ -240,6 +252,17 @@ class HomeViewModel(
         viewModelScope.launch {
             val nowCompleted = taskRepository.toggleTaskCompletion(task.id)
             if (nowCompleted) {
+                gamificationRepository.awardTaskXpOnce(task.id, task.xpReward)
+            }
+        }
+    }
+
+    fun addDose(task: DailyTask) {
+        val dose = task.effectiveStep
+        if (dose <= 0) return
+        viewModelScope.launch {
+            val update = taskRepository.addProgress(task.id, dose)
+            if (update?.newlyCompleted == true) {
                 gamificationRepository.awardTaskXpOnce(task.id, task.xpReward)
             }
         }
@@ -541,22 +564,26 @@ class CoachViewModel(
 
 data class TasksUiState(
     val tasks: List<DailyTask> = emptyList(),
-    val requireAllTasksToContinue: Boolean = false
+    val requireAllTasksToContinue: Boolean = false,
+    val alarmsByTask: Map<Long, List<TaskAlarm>> = emptyMap()
 )
 
 class TasksViewModel(
     private val taskRepository: DailyTaskRepository,
     private val gateConfigRepository: GateConfigRepository,
-    private val gamificationRepository: GamificationRepository
+    private val gamificationRepository: GamificationRepository,
+    alarmRepository: TaskAlarmRepository
 ) : ViewModel() {
 
     val uiState: StateFlow<TasksUiState> = combine(
         taskRepository.observeTasksForDate(),
-        gateConfigRepository.observeConfig()
-    ) { tasks, config ->
+        gateConfigRepository.observeConfig(),
+        alarmRepository.observeAlarms()
+    ) { tasks, config, alarms ->
         TasksUiState(
             tasks = tasks,
-            requireAllTasksToContinue = config.requireAllTasksToContinue
+            requireAllTasksToContinue = config.requireAllTasksToContinue,
+            alarmsByTask = alarms.groupBy { it.taskId }
         )
     }.stateIn(
         scope = viewModelScope,
@@ -568,7 +595,10 @@ class TasksViewModel(
         id: Long,
         title: String,
         description: String,
-        xpReward: Int
+        xpReward: Int,
+        targetAmount: Int = 0,
+        stepAmount: Int = 0,
+        unit: String = ""
     ) {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return
@@ -585,10 +615,29 @@ class TasksViewModel(
                 orderIndex = existing?.orderIndex ?: nextOrder,
                 isEnabled = existing?.isEnabled ?: true,
                 isCompletedToday = existing?.isCompletedToday ?: false,
-                isWeighInTask = existing?.isWeighInTask ?: false
+                isWeighInTask = existing?.isWeighInTask ?: false,
+                targetAmount = targetAmount.coerceAtLeast(0),
+                stepAmount = if (targetAmount > 0) stepAmount.coerceAtLeast(0) else 0,
+                unit = if (targetAmount > 0) unit.trim() else ""
             )
             taskRepository.upsertTask(task)
         }
+    }
+
+    /** "+500 ml" on a quantified task. */
+    fun addDose(task: DailyTask) {
+        val dose = task.effectiveStep
+        if (dose <= 0) return
+        viewModelScope.launch {
+            val update = taskRepository.addProgress(task.id, dose)
+            if (update?.newlyCompleted == true) {
+                gamificationRepository.awardTaskXpOnce(task.id, task.xpReward)
+            }
+        }
+    }
+
+    fun undoDose(task: DailyTask) {
+        viewModelScope.launch { taskRepository.undoLastProgress(task.id) }
     }
 
     fun deleteTask(id: Long) {
@@ -1022,3 +1071,183 @@ class SettingsViewModel(
         }
     }
 }
+
+// ---------- Alarms (recurring task reminders) ----------
+
+data class AlarmsUiState(
+    val alarms: List<TaskAlarm> = emptyList(),
+    val tasks: List<DailyTask> = emptyList(),
+    val canScheduleExactAlarms: Boolean = true,
+    val notificationsEnabled: Boolean = true,
+    /** "Display over other apps" → the ring screen can take over the whole display. */
+    val canShowFullScreen: Boolean = true
+) {
+    val activeCount: Int
+        get() = alarms.count { it.isEnabled }
+}
+
+class AlarmsViewModel(
+    private val appContext: Context,
+    private val alarmRepository: TaskAlarmRepository,
+    private val taskRepository: DailyTaskRepository
+) : ViewModel() {
+
+    private val permissionsFlow = MutableStateFlow(Triple(true, true, true))
+
+    val uiState: StateFlow<AlarmsUiState> = combine(
+        alarmRepository.observeAlarms(),
+        taskRepository.observeTasksForDate(),
+        permissionsFlow
+    ) { alarms, tasks, permissions ->
+        AlarmsUiState(
+            alarms = alarms,
+            tasks = tasks,
+            canScheduleExactAlarms = permissions.first,
+            notificationsEnabled = permissions.second,
+            canShowFullScreen = permissions.third
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AlarmsUiState()
+    )
+
+    init {
+        refreshPermissions()
+    }
+
+    fun refreshPermissions() {
+        permissionsFlow.value = Triple(
+            TaskAlarmScheduler.canScheduleExactAlarms(appContext),
+            NotificationManagerCompat.from(appContext).areNotificationsEnabled(),
+            android.provider.Settings.canDrawOverlays(appContext)
+        )
+    }
+
+    /** Saves (or edits) a single reminder. */
+    fun saveAlarm(
+        alarmId: Long,
+        taskId: Long,
+        hour: Int,
+        minute: Int,
+        daysMask: Int,
+        promptText: String,
+        snoozeMinutes: Int,
+        amount: Int
+    ) {
+        viewModelScope.launch {
+            val existing = uiState.value.alarms.find { it.id == alarmId }
+            val savedId = alarmRepository.upsertAlarm(
+                TaskAlarm(
+                    id = existing?.id ?: 0L,
+                    taskId = taskId,
+                    hour = hour,
+                    minute = minute,
+                    daysMask = daysMask,
+                    promptText = promptText,
+                    snoozeMinutes = snoozeMinutes,
+                    isEnabled = existing?.isEnabled ?: true,
+                    amount = amount
+                )
+            )
+            alarmRepository.getAlarm(savedId)?.let { TaskAlarmScheduler.schedule(appContext, it) }
+        }
+    }
+
+    /**
+     * Saves a whole reminder plan: the task (created if [plan].taskId is null) with its daily
+     * goal, plus one alarm per time. With [ReminderPlan.replaceExisting] the task's previous
+     * alarms are removed first.
+     */
+    fun savePlan(plan: ReminderPlan) {
+        viewModelScope.launch {
+            val existingTask = plan.taskId?.let { id -> uiState.value.tasks.find { it.id == id } }
+            val nextOrder = (uiState.value.tasks.maxOfOrNull { it.orderIndex } ?: -1) + 1
+            val title = plan.newTaskTitle.trim().ifBlank { existingTask?.title.orEmpty() }
+            if (title.isBlank()) return@launch
+
+            val taskId = taskRepository.upsertTask(
+                (existingTask ?: DailyTask(title = title, xpReward = 20, orderIndex = nextOrder)).copy(
+                    title = title,
+                    targetAmount = plan.targetAmount.coerceAtLeast(0),
+                    stepAmount = if (plan.targetAmount > 0) plan.amountPerReminder.coerceAtLeast(0) else 0,
+                    unit = if (plan.targetAmount > 0) plan.unit.trim() else ""
+                )
+            )
+
+            if (plan.replaceExisting) {
+                alarmRepository.deleteAlarmsForTask(taskId).forEach { oldId ->
+                    TaskAlarmScheduler.cancel(appContext, oldId)
+                    TaskAlarmNotifier.dismiss(appContext, oldId)
+                }
+            }
+
+            plan.times.distinct().sortedBy { it.first * 60 + it.second }.forEach { (hour, minute) ->
+                val savedId = alarmRepository.upsertAlarm(
+                    TaskAlarm(
+                        taskId = taskId,
+                        hour = hour,
+                        minute = minute,
+                        daysMask = plan.daysMask,
+                        promptText = plan.promptText,
+                        snoozeMinutes = plan.snoozeMinutes,
+                        amount = if (plan.targetAmount > 0) plan.amountPerReminder else 0
+                    )
+                )
+                alarmRepository.getAlarm(savedId)?.let { TaskAlarmScheduler.schedule(appContext, it) }
+            }
+        }
+    }
+
+    fun toggleEnabled(alarm: TaskAlarm) {
+        viewModelScope.launch {
+            alarmRepository.setAlarmEnabled(alarm.id, !alarm.isEnabled)
+            alarmRepository.getAlarm(alarm.id)?.let { TaskAlarmScheduler.schedule(appContext, it) }
+        }
+    }
+
+    fun deleteAlarm(alarm: TaskAlarm) {
+        viewModelScope.launch {
+            TaskAlarmScheduler.cancel(appContext, alarm.id)
+            TaskAlarmNotifier.dismiss(appContext, alarm.id)
+            alarmRepository.deleteAlarm(alarm.id)
+        }
+    }
+
+    fun testAlarm(alarm: TaskAlarm) {
+        TaskAlarmScheduler.fireNowForTest(appContext, alarm.id)
+    }
+
+    /** One-tap example: drink 2.5 L of water as 5 × 500 ml between 9:00 and 21:00. */
+    fun createWaterExample() {
+        val waterTask = uiState.value.tasks.firstOrNull { it.title.contains("agua", ignoreCase = true) }
+        savePlan(
+            ReminderPlan(
+                taskId = waterTask?.id,
+                newTaskTitle = waterTask?.title ?: "Tomar agua",
+                targetAmount = 2500,
+                amountPerReminder = 500,
+                unit = "ml",
+                times = listOf(9 to 0, 12 to 0, 15 to 0, 18 to 0, 21 to 0),
+                daysMask = TaskAlarm.EVERY_DAY_MASK,
+                promptText = "¿Tomaste tus 500 ml de agua?",
+                snoozeMinutes = 10,
+                replaceExisting = true
+            )
+        )
+    }
+}
+
+/** Everything the "Plan de recordatorios" editor produces. */
+data class ReminderPlan(
+    val taskId: Long?,
+    val newTaskTitle: String,
+    val targetAmount: Int,
+    val amountPerReminder: Int,
+    val unit: String,
+    val times: List<Pair<Int, Int>>,
+    val daysMask: Int,
+    val promptText: String,
+    val snoozeMinutes: Int,
+    val replaceExisting: Boolean
+)

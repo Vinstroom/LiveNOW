@@ -4,11 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -23,26 +23,39 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Crisp procedural ASCII + Bayer-dithered sky & meadow landscape backdrop.
- * Pre-rendered once into a lightweight ImageBitmap so it stays silky smooth at 120fps.
+ * Crisp procedural ASCII + Bayer-dithered sky & meadow landscape.
+ * The bitmap is generated to match the container's aspect ratio (no stretching), so it
+ * works both as a full-screen backdrop and as the fill of a small card.
+ *
+ * @param horizon fraction of the height where the meadow starts (0 = top, 1 = bottom).
  */
 @Composable
 fun AsciiSkyBackdrop(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizon: Float = 0.56f
 ) {
-    val cachedBitmap = remember {
-        generateAsciiSkyBitmap(width = 360, height = 780).asImageBitmap()
-    }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawImage(
-            image = cachedBitmap,
-            dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
-        )
-    }
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val bitmapWidth = 360
+                val aspect = if (size.width > 0f) size.height / size.width else 2.1f
+                val bitmapHeight = (bitmapWidth * aspect).toInt().coerceIn(40, 1600)
+                val bitmap = generateAsciiSkyBitmap(bitmapWidth, bitmapHeight, horizon).asImageBitmap()
+                onDrawBehind {
+                    drawImage(
+                        image = bitmap,
+                        dstSize = IntSize(
+                            size.width.toInt().coerceAtLeast(1),
+                            size.height.toInt().coerceAtLeast(1)
+                        )
+                    )
+                }
+            }
+    )
 }
 
-private fun generateAsciiSkyBitmap(width: Int, height: Int): Bitmap {
+private fun generateAsciiSkyBitmap(width: Int, height: Int, horizon: Float = 0.56f): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
 
@@ -83,7 +96,7 @@ private fun generateAsciiSkyBitmap(width: Int, height: Int): Bitmap {
             val bayer = (bayer4[r and 3][c and 3] + 0.5f) / 16f
 
             // Organic tree/hill silhouette curving along left and bottom edges (echoing Grove backdrop)
-            val treeLine = 0.56f +
+            val treeLine = horizon +
                 0.08f * sin(u * 5.2f + 0.7f) +
                 0.04f * cos(u * 13.0f - 0.4f) -
                 (1f - u) * 0.16f

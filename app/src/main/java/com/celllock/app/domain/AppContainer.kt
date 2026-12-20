@@ -9,6 +9,7 @@ import com.celllock.app.domain.repository.GateConfigRepository
 import com.celllock.app.domain.repository.GateMessageRepository
 import com.celllock.app.domain.repository.LockedAppRepository
 import com.celllock.app.domain.repository.ScaleRepository
+import com.celllock.app.domain.repository.TaskAlarmRepository
 import kotlinx.coroutines.flow.StateFlow
 
 interface SessionStateProvider {
@@ -27,6 +28,7 @@ interface AppContainer {
     val gamificationRepository: GamificationRepository
     val scaleRepository: ScaleRepository
     val aiCoachRepository: AiCoachRepository
+    val taskAlarmRepository: TaskAlarmRepository
     val sessionCoordinator: SessionStateProvider
 }
 

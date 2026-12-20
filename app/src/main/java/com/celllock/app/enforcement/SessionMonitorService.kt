@@ -215,7 +215,7 @@ class SessionMonitorService : Service() {
         val title = if (session != null) {
             "${session.appName} • ${formatDuration(session.sessionRemainingSeconds)}"
         } else {
-            "Sesión activa en Cell Lock"
+            "Sesión activa en Live NOW"
         }
 
         val subtitle = when {

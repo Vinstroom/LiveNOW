@@ -11,6 +11,7 @@ import com.celllock.app.data.repository.GateConfigRepositoryImpl
 import com.celllock.app.data.repository.GateMessageRepositoryImpl
 import com.celllock.app.data.repository.LockedAppRepositoryImpl
 import com.celllock.app.data.repository.ScaleRepositoryImpl
+import com.celllock.app.data.repository.TaskAlarmRepositoryImpl
 import com.celllock.app.domain.AppContainer
 import com.celllock.app.domain.CellLockAppProvider
 import com.celllock.app.domain.SessionStateProvider
@@ -21,8 +22,11 @@ import com.celllock.app.domain.repository.GateConfigRepository
 import com.celllock.app.domain.repository.GateMessageRepository
 import com.celllock.app.domain.repository.LockedAppRepository
 import com.celllock.app.domain.repository.ScaleRepository
+import com.celllock.app.domain.repository.TaskAlarmRepository
+import com.celllock.app.alarms.TaskAlarmScheduler
 import com.celllock.app.enforcement.SessionCoordinator
 import com.celllock.app.ui.components.CelebrationSoundPlayer
+import com.celllock.app.ui.components.MascotVoice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +67,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
         AiCoachRepositoryImpl(database)
     }
 
+    override val taskAlarmRepository: TaskAlarmRepository by lazy {
+        TaskAlarmRepositoryImpl(database)
+    }
+
     override val sessionCoordinator: SessionStateProvider by lazy {
         SessionCoordinator(
             context = appContext,
@@ -85,8 +93,11 @@ class CellLockApplication : Application(), CellLockAppProvider {
     override fun onCreate() {
         super.onCreate()
         CelebrationSoundPlayer.warmUp(this)
+        MascotVoice.warmUp(this)
         applicationScope.launch {
             DatabaseSeeder.seedIfEmpty(defaultContainer.database)
+            // Re-arm every recurring alarm (covers app updates, force-stops and clock changes).
+            TaskAlarmScheduler.rescheduleAll(this@CellLockApplication, defaultContainer.taskAlarmRepository)
         }
     }
 }

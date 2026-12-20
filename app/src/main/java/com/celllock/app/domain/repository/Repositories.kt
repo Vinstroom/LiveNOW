@@ -3,6 +3,7 @@ package com.celllock.app.domain.repository
 import com.celllock.app.domain.model.Achievement
 import com.celllock.app.domain.model.AiCoachConfig
 import com.celllock.app.domain.model.AiCoachInsight
+import com.celllock.app.domain.model.AlarmResponse
 import com.celllock.app.domain.model.AppSessionLog
 import com.celllock.app.domain.model.BodyProfile
 import com.celllock.app.domain.model.CoachChatMessage
@@ -11,6 +12,8 @@ import com.celllock.app.domain.model.DateUtils
 import com.celllock.app.domain.model.GateConfig
 import com.celllock.app.domain.model.GateMessage
 import com.celllock.app.domain.model.LockedApp
+import com.celllock.app.domain.model.TaskAlarm
+import com.celllock.app.domain.model.TaskProgressUpdate
 import com.celllock.app.domain.model.UserProgress
 import com.celllock.app.domain.model.WeightRecord
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +25,24 @@ interface DailyTaskRepository {
     suspend fun deleteTask(taskId: Long)
     suspend fun toggleTaskCompletion(taskId: Long, dateKey: String = DateUtils.todayKey()): Boolean
     suspend fun markWeighInTaskCompletedToday(dateKey: String = DateUtils.todayKey()): DailyTask?
+    suspend fun getTask(taskId: Long, dateKey: String = DateUtils.todayKey()): DailyTask?
+
+    /** Marks the task done for [dateKey] (idempotent). Returns true only if it was newly completed. */
+    suspend fun markTaskCompleted(taskId: Long, dateKey: String = DateUtils.todayKey()): Boolean
+
+    /**
+     * Adds a dose (e.g. +500 ml) to a quantified task. When today's total reaches the goal the
+     * task is marked completed and [TaskProgressUpdate.newlyCompleted] is true.
+     */
+    suspend fun addProgress(
+        taskId: Long,
+        amount: Int,
+        dateKey: String = DateUtils.todayKey(),
+        alarmId: Long? = null
+    ): TaskProgressUpdate?
+
+    /** Removes today's last dose; un-completes the task if it falls below the goal. */
+    suspend fun undoLastProgress(taskId: Long, dateKey: String = DateUtils.todayKey())
     suspend fun reorderTasks(orderedIds: List<Long>)
 }
 
@@ -89,4 +110,21 @@ interface AiCoachRepository {
     fun observeChatMessages(): Flow<List<CoachChatMessage>>
     suspend fun addChatMessage(message: CoachChatMessage): Long
     suspend fun clearChat()
+}
+
+interface TaskAlarmRepository {
+    fun observeAlarms(dateKey: String = DateUtils.todayKey()): Flow<List<TaskAlarm>>
+    suspend fun getAlarms(dateKey: String = DateUtils.todayKey()): List<TaskAlarm>
+    suspend fun getAlarm(alarmId: Long, dateKey: String = DateUtils.todayKey()): TaskAlarm?
+    suspend fun upsertAlarm(alarm: TaskAlarm): Long
+    suspend fun deleteAlarm(alarmId: Long)
+    suspend fun deleteAlarmsForTask(taskId: Long): List<Long>
+    suspend fun setAlarmEnabled(alarmId: Long, enabled: Boolean)
+
+    /** Stores today's answer for an alarm. SNOOZED increments the snooze counter. */
+    suspend fun recordResponse(
+        alarmId: Long,
+        response: AlarmResponse,
+        dateKey: String = DateUtils.todayKey()
+    )
 }

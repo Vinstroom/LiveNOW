@@ -50,6 +50,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.ui.components.CellLockMascot
+import com.celllock.app.ui.components.SpeechText
+import com.celllock.app.ui.components.rememberMascotSpeech
 import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.theme.BrandVermilion
@@ -81,6 +83,10 @@ fun CoachScreen(
         }
     }
 
+    // The newest coach reply is "spoken" live (typewriter + babble voice + moving mouth).
+    val latestBotMessage = uiState.messages.lastOrNull { !it.isUser }
+    val speech = rememberMascotSpeech(latestBotMessage?.text.orEmpty())
+
     val quickPrompts = listOf(
         "¿Cómo vengo hoy?",
         "Analizá mi peso y masa muscular",
@@ -101,7 +107,12 @@ fun CoachScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CellLockMascot(mood = uiState.currentMood, size = 50.dp)
+            CellLockMascot(
+                mood = uiState.currentMood,
+                size = 92.dp,
+                talking = speech.isTalking,
+                modifier = Modifier.clickable { speech.skip() }
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -278,11 +289,20 @@ fun CoachScreen(
                                 .background(if (msg.isUser) InkPrimary else PaperSubtle)
                                 .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text(
-                                text = msg.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (msg.isUser) PaperWhite else InkPrimary
-                            )
+                            if (!msg.isUser && msg.id == latestBotMessage?.id) {
+                                SpeechText(
+                                    speech = speech,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkPrimary,
+                                    modifier = Modifier.clickable { speech.skip() }
+                                )
+                            } else {
+                                Text(
+                                    text = msg.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (msg.isUser) PaperWhite else InkPrimary
+                                )
+                            }
                         }
                     }
                 }

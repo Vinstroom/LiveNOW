@@ -48,8 +48,12 @@ import com.celllock.app.domain.model.ActiveSessionState
 import com.celllock.app.domain.model.DailyTask
 import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.domain.model.MascotMood
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import com.celllock.app.ui.components.AsciiSkyBackdrop
+import com.celllock.app.ui.components.MascotSpeechBubble
 import com.celllock.app.ui.components.CelebrationSoundPlayer
-import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.components.CleanProgressTrack
 import com.celllock.app.ui.components.ConfettiBurstOverlay
 import com.celllock.app.ui.components.HairlineDivider
@@ -98,112 +102,130 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            // 1. Companion Mascot ("Bit") + AI Coach Live Insight Strip
+            // 1. Big talking companion mascot with its live insight in a speech bubble
             item {
                 val mood = if (uiState.isRefreshingInsight) {
                     MascotMood.THINKING
                 } else {
                     uiState.latestInsight?.mood ?: MascotMood.HAPPY
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(PaperSubtle)
-                        .clickable(onClick = onNavigateToCoach)
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CellLockMascot(mood = mood, size = 44.dp)
-                    Spacer(modifier = Modifier.width(11.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                val hasAi = uiState.aiConfig.mistralApiKey.isNotBlank()
+                MascotSpeechBubble(
+                    text = uiState.insightError
+                        ?: uiState.latestInsight?.message
+                        ?: "¡Hola! Tocame para hablar con tu coach.",
+                    mood = mood,
+                    mascotSize = 118.dp,
+                    maxLines = 7,
+                    onClick = onNavigateToCoach,
+                    header = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = uiState.aiConfig.mascotName.ifBlank { "Bit" },
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = InkPrimary
                             )
                             SlashTag(
-                                text = if (uiState.aiConfig.mistralApiKey.isNotBlank()) "/IA" else "/LOCAL",
-                                color = if (uiState.aiConfig.mistralApiKey.isNotBlank()) StatusLiveGreen else InkMuted
+                                text = if (hasAi) "/IA" else "/LOCAL",
+                                color = if (hasAi) StatusLiveGreen else InkMuted
                             )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = uiState.insightError
-                                ?: uiState.latestInsight?.message
-                                ?: "Tocá para hablar con tu coach.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (uiState.insightError != null) StatusErrorRed else InkSecondary,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = viewModel::refreshAiInsight,
-                        enabled = !uiState.isRefreshingInsight,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        if (uiState.isRefreshingInsight) {
-                            CircularProgressIndicator(
-                                color = InkPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "Actualizar análisis",
-                                tint = InkMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    },
+                    trailing = {
+                        IconButton(
+                            onClick = viewModel::refreshAiInsight,
+                            enabled = !uiState.isRefreshingInsight,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            if (uiState.isRefreshingInsight) {
+                                CircularProgressIndicator(
+                                    color = InkPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = "Actualizar análisis",
+                                    tint = InkMuted,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
-                }
+                )
             }
 
-            // 2. Performance Overview Header (Level, XP, Streak, Usage today)
+            // 2. Level card on the ASCII sky & meadow landscape
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = "Nivel ${uiState.progress.level}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = "${uiState.progress.xp} / ${uiState.xpNextLevelTarget} XP",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                            color = InkSecondary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    CleanProgressTrack(
-                        progress = uiState.xpProgressFraction,
-                        color = InkPrimary,
-                        height = 4.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                ) {
+                    AsciiSkyBackdrop(
+                        modifier = Modifier.matchParentSize(),
+                        horizon = 0.66f
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
                     ) {
-                        InlineStat("Racha", "${uiState.progress.currentStreakDays}d")
-                        InlineStat("Resistidas", "${uiState.progress.totalResistedOpens}")
-                        InlineStat("Uso hoy", formatDuration(uiState.totalUsageTodaySeconds))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Nivel ${uiState.progress.level}",
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    shadow = Shadow(
+                                        color = Color(0x55000000),
+                                        offset = Offset(0f, 2f),
+                                        blurRadius = 6f
+                                    )
+                                ),
+                                color = PaperWhite
+                            )
+                            Text(
+                                text = "${uiState.progress.xp} / ${uiState.xpNextLevelTarget} XP",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = MonoFont,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = PaperWhite,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0x40000000))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        CleanProgressTrack(
+                            progress = uiState.xpProgressFraction,
+                            color = PaperWhite,
+                            trackColor = Color(0x4DFFFFFF),
+                            height = 6.dp
+                        )
+
+                        Spacer(modifier = Modifier.height(34.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SkyStatChip("Racha", "${uiState.progress.currentStreakDays}d", Modifier.weight(1f))
+                            SkyStatChip("Resistidas", "${uiState.progress.totalResistedOpens}", Modifier.weight(1f))
+                            SkyStatChip("Uso hoy", formatDuration(uiState.totalUsageTodaySeconds), Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -296,7 +318,7 @@ fun HomeScreen(
                                 color = InkPrimary
                             )
                             Text(
-                                text = "Medí tu peso, masa muscular y grasa corporal directo desde Cell Lock.",
+                                text = "Medí tu peso, masa muscular y grasa corporal directo desde Live NOW.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSecondary
                             )
@@ -390,6 +412,13 @@ fun HomeScreen(
                     val task = preview[index]
                     HomeFlatTaskRow(
                         task = task,
+                        onAddDose = {
+                            CelebrationSoundPlayer.playTaskCompleteChime(context)
+                            if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
+                                confettiBurstKey += 1
+                            }
+                            viewModel.addDose(task)
+                        },
                         onToggle = {
                             if (task.isWeighInTask && !task.isCompletedToday) {
                                 onNavigateToScale()
@@ -496,23 +525,27 @@ private fun BodyMetricColumn(
 }
 
 @Composable
-private fun InlineStat(label: String, value: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+private fun SkyStatChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xEBFFFFFF))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
+            style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = MonoFont,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = InkPrimary
+            color = InkPrimary,
+            maxLines = 1
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted
+            style = MaterialTheme.typography.labelSmall,
+            color = InkSecondary,
+            maxLines = 1
         )
     }
 }
@@ -574,6 +607,7 @@ private fun ActiveSessionStrip(
 @Composable
 private fun HomeFlatTaskRow(
     task: DailyTask,
+    onAddDose: () -> Unit,
     onToggle: () -> Unit
 ) {
     Row(
@@ -627,7 +661,26 @@ private fun HomeFlatTaskRow(
                     SlashTag(text = "/OKOK", color = BrandVermilion)
                 }
             }
-            if (task.description.isNotBlank()) {
+            if (task.isQuantified) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = task.progressLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = MonoFont,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CleanProgressTrack(
+                        progress = task.progressFraction,
+                        color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary,
+                        height = 5.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else if (task.description.isNotBlank()) {
                 Text(
                     text = task.description,
                     style = MaterialTheme.typography.bodySmall,
@@ -640,10 +693,23 @@ private fun HomeFlatTaskRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        QuietXpTag(
-            xp = task.xpReward,
-            color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
-        )
+        if (task.isQuantified && !task.isCompletedToday) {
+            Text(
+                text = "+${task.formatAmount(task.effectiveStep)}",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = PaperWhite,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(InkPrimary)
+                    .clickable(onClick = onAddDose)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        } else {
+            QuietXpTag(
+                xp = task.xpReward,
+                color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
+            )
+        }
     }
 }
 

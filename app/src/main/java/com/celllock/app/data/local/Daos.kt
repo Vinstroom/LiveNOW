@@ -53,6 +53,60 @@ interface DailyTaskDao {
 
     @Query("SELECT * FROM daily_tasks WHERE isWeighInTask = 1 LIMIT 1")
     suspend fun getWeighInTask(): DailyTaskEntity?
+
+    @Query("SELECT * FROM daily_tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getById(taskId: Long): DailyTaskEntity?
+
+    @Query("SELECT taskId, SUM(amount) AS total FROM task_progress_entries WHERE dateKey = :dateKey GROUP BY taskId")
+    fun observeProgressForDate(dateKey: String): Flow<List<TaskProgressSum>>
+
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM task_progress_entries WHERE taskId = :taskId AND dateKey = :dateKey")
+    suspend fun getProgressTotal(taskId: Long, dateKey: String): Int
+
+    @Insert
+    suspend fun insertProgress(entry: TaskProgressEntryEntity): Long
+
+    @Query(
+        "DELETE FROM task_progress_entries WHERE id = (SELECT id FROM task_progress_entries " +
+            "WHERE taskId = :taskId AND dateKey = :dateKey ORDER BY id DESC LIMIT 1)"
+    )
+    suspend fun deleteLastProgress(taskId: Long, dateKey: String)
+}
+
+@Dao
+interface TaskAlarmDao {
+    @Query("SELECT * FROM task_alarms ORDER BY hour ASC, minute ASC, id ASC")
+    fun observeAll(): Flow<List<TaskAlarmEntity>>
+
+    @Query("SELECT * FROM task_alarms ORDER BY hour ASC, minute ASC, id ASC")
+    suspend fun getAll(): List<TaskAlarmEntity>
+
+    @Query("SELECT * FROM task_alarms WHERE id = :alarmId LIMIT 1")
+    suspend fun getById(alarmId: Long): TaskAlarmEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(alarm: TaskAlarmEntity): Long
+
+    @Update
+    suspend fun update(alarm: TaskAlarmEntity): Int
+
+    @Query("DELETE FROM task_alarms WHERE id = :alarmId")
+    suspend fun deleteById(alarmId: Long)
+
+    @Query("SELECT * FROM task_alarms WHERE taskId = :taskId")
+    suspend fun getForTask(taskId: Long): List<TaskAlarmEntity>
+
+    @Query("UPDATE task_alarms SET isEnabled = :enabled WHERE id = :alarmId")
+    suspend fun setEnabled(alarmId: Long, enabled: Boolean)
+
+    @Query("SELECT * FROM task_alarm_logs WHERE dateKey = :dateKey")
+    fun observeLogsForDate(dateKey: String): Flow<List<TaskAlarmLogEntity>>
+
+    @Query("SELECT * FROM task_alarm_logs WHERE alarmId = :alarmId AND dateKey = :dateKey LIMIT 1")
+    suspend fun getLog(alarmId: Long, dateKey: String): TaskAlarmLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLog(log: TaskAlarmLogEntity)
 }
 
 @Dao

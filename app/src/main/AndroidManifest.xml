@@ -30,6 +30,11 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:name=".CellLockApplication"
@@ -62,6 +67,17 @@
             android:theme="@style/Theme.CellLock.Gate"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".alarms.AlarmRingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.celllock.app.alarm"
+            android:theme="@style/Theme.CellLock.Gate"
+            android:turnScreenOn="true"
+            tools:targetApi="27" />
+
         <service
             android:name=".enforcement.AppInterceptorAccessibilityService"
             android:exported="true"
@@ -90,8 +106,16 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".alarms.TaskAlarmReceiver"
+            android:exported="false" />
 
     </application>
 

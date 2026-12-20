@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import com.celllock.app.ui.components.MascotVoice
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -354,6 +355,44 @@ fun SettingsScreen(
                 Switch(
                     checked = uiState.aiConfig.showMascotOnGate,
                     onCheckedChange = viewModel::setShowMascotOnGate,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = PaperWhite,
+                        checkedTrackColor = InkPrimary,
+                        uncheckedThumbColor = InkSecondary,
+                        uncheckedTrackColor = PaperHover,
+                        uncheckedBorderColor = HairlineStrong
+                    )
+                )
+            }
+            HairlineDivider()
+
+            val voiceContext = androidx.compose.ui.platform.LocalContext.current
+            var voiceEnabled by remember { mutableStateOf(MascotVoice.isEnabled(voiceContext)) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Voz de ${uiState.aiConfig.mascotName.ifBlank { "Bit" }}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = InkPrimary
+                    )
+                    Text(
+                        text = "Balbuceo al hablar (usa el volumen multimedia)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted
+                    )
+                }
+                Switch(
+                    checked = voiceEnabled,
+                    onCheckedChange = {
+                        voiceEnabled = it
+                        MascotVoice.setEnabled(voiceContext, it)
+                        if (it) MascotVoice.babble(voiceContext, 'a')
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
                         checkedTrackColor = InkPrimary,

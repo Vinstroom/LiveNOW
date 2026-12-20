@@ -21,6 +21,7 @@ import com.celllock.app.domain.CellLockAppProvider
 import com.celllock.app.enforcement.PermissionHelper
 import com.celllock.app.ui.navigation.CellLockAppScaffold
 import com.celllock.app.ui.theme.CellLockTheme
+import com.celllock.app.ui.viewmodel.AlarmsViewModel
 import com.celllock.app.ui.viewmodel.AppsViewModel
 import com.celllock.app.ui.viewmodel.CellLockViewModelFactory
 import com.celllock.app.ui.viewmodel.CoachViewModel
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var scaleViewModel: ScaleViewModel
     private lateinit var coachViewModel: CoachViewModel
     private lateinit var settingsViewModel: SettingsViewModel
+    private lateinit var alarmsViewModel: AlarmsViewModel
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
         scaleViewModel = provider[ScaleViewModel::class.java]
         coachViewModel = provider[CoachViewModel::class.java]
         settingsViewModel = provider[SettingsViewModel::class.java]
+        alarmsViewModel = provider[AlarmsViewModel::class.java]
 
         setContent {
             CellLockTheme {
@@ -90,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         if (event == Lifecycle.Event.ON_RESUME) {
                             homeViewModel.refreshPermissions(this@MainActivity)
                             settingsViewModel.refreshPermissions(this@MainActivity)
+                            alarmsViewModel.refreshPermissions()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -106,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     scaleViewModel = scaleViewModel,
                     coachViewModel = coachViewModel,
                     settingsViewModel = settingsViewModel,
+                    alarmsViewModel = alarmsViewModel,
                     onRequestNotificationPermission = {
                         requestNotificationsIfNeeded(openSettingsFallback = true)
                     }

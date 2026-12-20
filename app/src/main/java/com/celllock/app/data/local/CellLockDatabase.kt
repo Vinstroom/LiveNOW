@@ -23,9 +23,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightRecordEntity::class,
         AiCoachConfigEntity::class,
         AiCoachInsightEntity::class,
-        CoachChatMessageEntity::class
+        CoachChatMessageEntity::class,
+        TaskAlarmEntity::class,
+        TaskAlarmLogEntity::class,
+        TaskProgressEntryEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class CellLockDatabase : RoomDatabase() {
@@ -36,6 +39,7 @@ abstract class CellLockDatabase : RoomDatabase() {
     abstract fun gamificationDao(): GamificationDao
     abstract fun scaleDao(): ScaleDao
     abstract fun aiCoachDao(): AiCoachDao
+    abstract fun taskAlarmDao(): TaskAlarmDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -150,6 +154,77 @@ abstract class CellLockDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `task_alarms` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `taskId` INTEGER NOT NULL,
+                        `hour` INTEGER NOT NULL,
+                        `minute` INTEGER NOT NULL,
+                        `daysMask` INTEGER NOT NULL,
+                        `promptText` TEXT NOT NULL,
+                        `snoozeMinutes` INTEGER NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        FOREIGN KEY(`taskId`) REFERENCES `daily_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_task_alarms_taskId` ON `task_alarms` (`taskId`)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `task_alarm_logs` (
+                        `alarmId` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `taskId` INTEGER NOT NULL,
+                        `response` TEXT NOT NULL,
+                        `respondedAtMillis` INTEGER NOT NULL,
+                        `snoozeCount` INTEGER NOT NULL,
+                        PRIMARY KEY(`alarmId`, `dateKey`),
+                        FOREIGN KEY(`alarmId`) REFERENCES `task_alarms`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_task_alarm_logs_dateKey` ON `task_alarm_logs` (`dateKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_task_alarm_logs_alarmId` ON `task_alarm_logs` (`alarmId`)"
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `daily_tasks` ADD COLUMN `targetAmount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `daily_tasks` ADD COLUMN `stepAmount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `daily_tasks` ADD COLUMN `unit` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `task_alarms` ADD COLUMN `amount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `task_progress_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `taskId` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `alarmId` INTEGER,
+                        FOREIGN KEY(`taskId`) REFERENCES `daily_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_task_progress_entries_taskId` ON `task_progress_entries` (`taskId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_task_progress_entries_dateKey` ON `task_progress_entries` (`dateKey`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: CellLockDatabase? = null
 
@@ -160,7 +235,7 @@ abstract class CellLockDatabase : RoomDatabase() {
                     CellLockDatabase::class.java,
                     "cell_lock.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

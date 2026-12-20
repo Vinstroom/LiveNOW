@@ -311,7 +311,7 @@ fun QuietEmptyState(
 }
 
 /**
- * Crisp 28dp Vermilion brand emblem matching the Grove mark proportions.
+ * Live NOW brand mark: the fluffy mascot on the warm vermilion tile (matches the launcher icon).
  */
 @Composable
 fun CellLockMark(
@@ -322,30 +322,14 @@ fun CellLockMark(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.28f))
-            .background(BrandVermilion),
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFFFF7A45), BrandVermilion)
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size * 0.56f)) {
-            val stroke = (this.size.width * 0.16f).coerceAtLeast(2f)
-            val w = this.size.width
-            val h = this.size.height
-            // Minimal geometric padlock / cell emblem
-            drawArc(
-                color = Color.White,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = false,
-                topLeft = Offset(w * 0.24f, h * 0.06f),
-                size = Size(w * 0.52f, h * 0.52f),
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-            drawRoundRect(
-                color = Color.White,
-                topLeft = Offset(w * 0.14f, h * 0.44f),
-                size = Size(w * 0.72f, h * 0.50f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.14f, w * 0.14f)
-            )
-        }
+        CellLockMascot(size = size * 0.96f)
     }
 }
 

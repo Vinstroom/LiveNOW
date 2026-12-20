@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -66,13 +67,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.enforcement.LockGateActivity
-import com.celllock.app.ui.components.AsciiSkyBackdrop
 import com.celllock.app.ui.components.BrandPill
-import com.celllock.app.ui.components.CellLockMark
+import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.MiniProgressRing
 import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.components.formatMinutesShort
+import com.celllock.app.ui.screens.AlarmsScreen
 import com.celllock.app.ui.screens.AppsScreen
 import com.celllock.app.ui.screens.CoachScreen
 import com.celllock.app.ui.screens.HomeScreen
@@ -90,6 +91,7 @@ import com.celllock.app.ui.theme.PaperHover
 import com.celllock.app.ui.theme.PaperSubtle
 import com.celllock.app.ui.theme.PaperWhite
 import com.celllock.app.ui.theme.StatusLiveGreen
+import com.celllock.app.ui.viewmodel.AlarmsViewModel
 import com.celllock.app.ui.viewmodel.AppsViewModel
 import com.celllock.app.ui.viewmodel.CoachViewModel
 import com.celllock.app.ui.viewmodel.HomeViewModel
@@ -107,6 +109,7 @@ enum class CellLockDestination(
     COACH(route = "coach", title = "Coach IA"),
     SCALE(route = "scale", title = "Balanza OKOK"),
     TASKS(route = "tasks", title = "Tareas diarias"),
+    ALARMS(route = "alarms", title = "Alarmas"),
     MESSAGES(route = "messages", title = "Mensajes"),
     APPS(route = "apps", title = "Apps protegidas"),
     SETTINGS(route = "settings", title = "Seguridad y acceso")
@@ -121,6 +124,7 @@ fun CellLockAppScaffold(
     scaleViewModel: ScaleViewModel,
     coachViewModel: CoachViewModel,
     settingsViewModel: SettingsViewModel,
+    alarmsViewModel: AlarmsViewModel,
     onRequestNotificationPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -137,13 +141,30 @@ fun CellLockAppScaffold(
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val messagesState by messagesViewModel.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val alarmsState by alarmsViewModel.uiState.collectAsStateWithLifecycle()
 
     var addTaskTrigger by remember { mutableIntStateOf(0) }
     var addMessageTrigger by remember { mutableIntStateOf(0) }
+    var addAlarmTrigger by remember { mutableIntStateOf(0) }
 
     fun navigateTo(destination: CellLockDestination) {
         scope.launch { drawerState.close() }
-        if (currentRoute == destination.route) return
+        // Read the route at click time. `currentRoute` is a composition snapshot and this
+        // function is handed out as a callback (`::navigateTo`) that can be memoized from
+        // the first frame — it would still say "home" and silently swallow the tap.
+        val liveRoute = navController.currentBackStackEntry?.destination?.route
+        if (liveRoute == destination.route) return
+        if (destination == CellLockDestination.HOME) {
+            // Going "home" never uses restoreState: just drop everything above Home.
+            val poppedToHome = navController.popBackStack(CellLockDestination.HOME.route, inclusive = false)
+            if (!poppedToHome) {
+                navController.navigate(CellLockDestination.HOME.route) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+            return
+        }
         navController.navigate(destination.route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -158,9 +179,11 @@ fun CellLockAppScaffold(
         context.startActivity(LockGateActivity.createDemoIntent(context))
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        AsciiSkyBackdrop()
-
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PaperWhite)
+    ) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             scrimColor = Color(0x280F172A),
@@ -170,6 +193,7 @@ fun CellLockAppScaffold(
                     completedTasks = homeState.completedTasksTodayCount,
                     totalEnabledTasks = homeState.enabledTasks.size,
                     activeMessagesCount = messagesState.messages.count { it.isEnabled },
+                    activeAlarmsCount = alarmsState.activeCount,
                     protectedApps = homeState.lockedApps.filter { it.isEnabled },
                     latestWeightKg = homeState.latestWeight?.weightKg,
                     hasPassword = settingsState.hasPasswordConfigured && settingsState.config.isPasswordEnabled,
@@ -185,19 +209,12 @@ fun CellLockAppScaffold(
                 )
             }
         ) {
+            // Full-bleed white app surface (edge to edge, no floating card / backdrop)
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .shadow(
-                        elevation = 14.dp,
-                        shape = RoundedCornerShape(24.dp),
-                        ambientColor = Color(0x220F172A),
-                        spotColor = Color(0x260F172A)
-                    ),
-                shape = RoundedCornerShape(24.dp),
+                    .navigationBarsPadding(),
                 color = PaperWhite
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -256,6 +273,14 @@ fun CellLockAppScaffold(
                                 )
                             }
 
+                            CellLockDestination.ALARMS -> {
+                                TopBarPillAction(
+                                    label = "+ Nueva",
+                                    icon = null,
+                                    onClick = { addAlarmTrigger += 1 }
+                                )
+                            }
+
                             else -> Unit
                         }
                     }
@@ -288,7 +313,14 @@ fun CellLockAppScaffold(
                         composable(CellLockDestination.TASKS.route) {
                             TasksScreen(
                                 viewModel = tasksViewModel,
-                                addTrigger = addTaskTrigger
+                                addTrigger = addTaskTrigger,
+                                onOpenAlarms = { navigateTo(CellLockDestination.ALARMS) }
+                            )
+                        }
+                        composable(CellLockDestination.ALARMS.route) {
+                            AlarmsScreen(
+                                viewModel = alarmsViewModel,
+                                addTrigger = addAlarmTrigger
                             )
                         }
                         composable(CellLockDestination.MESSAGES.route) {
@@ -350,6 +382,7 @@ private fun GroveSideMenu(
     completedTasks: Int,
     totalEnabledTasks: Int,
     activeMessagesCount: Int,
+    activeAlarmsCount: Int,
     protectedApps: List<LockedApp>,
     latestWeightKg: Double?,
     hasPassword: Boolean,
@@ -370,23 +403,17 @@ private fun GroveSideMenu(
 
     Surface(
         modifier = Modifier
-            .width(304.dp)
-            .fillMaxHeight()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
-            .shadow(
-                elevation = 16.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = Color(0x260F172A),
-                spotColor = Color(0x300F172A)
-            ),
-        shape = RoundedCornerShape(24.dp),
-        color = PaperWhite
+            .width(312.dp)
+            .fillMaxHeight(),
+        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        color = PaperWhite,
+        shadowElevation = 16.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             // Header
@@ -394,10 +421,10 @@ private fun GroveSideMenu(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CellLockMark(size = 28.dp)
-                Spacer(modifier = Modifier.width(10.dp))
+                CellLockMascot(size = 48.dp)
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Cell Lock",
+                    text = "Live NOW",
                     style = MaterialTheme.typography.titleLarge,
                     color = InkPrimary,
                     modifier = Modifier.weight(1f)
@@ -526,6 +553,14 @@ private fun GroveSideMenu(
                     selected = currentDestination == CellLockDestination.TASKS,
                     trailingText = if (totalEnabledTasks > 0) "$completedTasks/$totalEnabledTasks" else "0",
                     onClick = { onNavigate(CellLockDestination.TASKS) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.Alarm,
+                    label = "Alarmas",
+                    selected = currentDestination == CellLockDestination.ALARMS,
+                    trailingText = activeAlarmsCount.toString(),
+                    onClick = { onNavigate(CellLockDestination.ALARMS) }
                 )
 
                 DrawerNavRow(

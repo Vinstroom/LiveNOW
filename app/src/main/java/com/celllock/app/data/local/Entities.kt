@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import com.celllock.app.domain.model.Achievement
 import com.celllock.app.domain.model.AiCoachConfig
 import com.celllock.app.domain.model.AiCoachInsight
+import com.celllock.app.domain.model.AlarmResponse
 import com.celllock.app.domain.model.AppSessionLog
 import com.celllock.app.domain.model.BodyProfile
 import com.celllock.app.domain.model.CoachChatMessage
@@ -15,6 +16,7 @@ import com.celllock.app.domain.model.GateConfig
 import com.celllock.app.domain.model.GateMessage
 import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.domain.model.MascotMood
+import com.celllock.app.domain.model.TaskAlarm
 import com.celllock.app.domain.model.UserProgress
 import com.celllock.app.domain.model.WeightRecord
 
@@ -26,7 +28,38 @@ data class DailyTaskEntity(
     val xpReward: Int = 15,
     val orderIndex: Int = 0,
     val isEnabled: Boolean = true,
-    val isWeighInTask: Boolean = false
+    val isWeighInTask: Boolean = false,
+    val targetAmount: Int = 0,
+    val stepAmount: Int = 0,
+    val unit: String = ""
+)
+
+/** One "dose" towards a quantified task (e.g. +500 ml of water). */
+@Entity(
+    tableName = "task_progress_entries",
+    foreignKeys = [
+        ForeignKey(
+            entity = DailyTaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["taskId"]), Index(value = ["dateKey"])]
+)
+data class TaskProgressEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val dateKey: String,
+    val amount: Int,
+    val createdAtMillis: Long,
+    val alarmId: Long?
+)
+
+/** Query projection: today's total per task. */
+data class TaskProgressSum(
+    val taskId: Long,
+    val total: Int
 )
 
 @Entity(
@@ -65,6 +98,53 @@ data class DailyTaskXpClaimEntity(
     val taskId: Long,
     val dateKey: String,
     val claimedAtMillis: Long
+)
+
+@Entity(
+    tableName = "task_alarms",
+    foreignKeys = [
+        ForeignKey(
+            entity = DailyTaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["taskId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["taskId"])]
+)
+data class TaskAlarmEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long,
+    val hour: Int,
+    val minute: Int,
+    val daysMask: Int,
+    val promptText: String,
+    val snoozeMinutes: Int,
+    val isEnabled: Boolean,
+    val amount: Int = 0
+)
+
+/** One row per alarm per day holding the latest answer (Sí / No / Posponer). */
+@Entity(
+    tableName = "task_alarm_logs",
+    primaryKeys = ["alarmId", "dateKey"],
+    foreignKeys = [
+        ForeignKey(
+            entity = TaskAlarmEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["alarmId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["dateKey"]), Index(value = ["alarmId"])]
+)
+data class TaskAlarmLogEntity(
+    val alarmId: Long,
+    val dateKey: String,
+    val taskId: Long,
+    val response: String,
+    val respondedAtMillis: Long,
+    val snoozeCount: Int
 )
 
 @Entity(tableName = "gate_messages")
@@ -206,7 +286,7 @@ data class CoachChatMessageEntity(
 
 // Domain <-> Entity mappers
 
-fun DailyTaskEntity.toDomain(isCompletedToday: Boolean): DailyTask = DailyTask(
+fun DailyTaskEntity.toDomain(isCompletedToday: Boolean, progressToday: Int = 0): DailyTask = DailyTask(
     id = id,
     title = title,
     description = description,
@@ -214,7 +294,11 @@ fun DailyTaskEntity.toDomain(isCompletedToday: Boolean): DailyTask = DailyTask(
     orderIndex = orderIndex,
     isEnabled = isEnabled,
     isCompletedToday = isCompletedToday,
-    isWeighInTask = isWeighInTask
+    isWeighInTask = isWeighInTask,
+    targetAmount = targetAmount,
+    stepAmount = stepAmount,
+    unit = unit,
+    progressToday = progressToday
 )
 
 fun DailyTask.toEntity(): DailyTaskEntity = DailyTaskEntity(
@@ -224,7 +308,10 @@ fun DailyTask.toEntity(): DailyTaskEntity = DailyTaskEntity(
     xpReward = xpReward,
     orderIndex = orderIndex,
     isEnabled = isEnabled,
-    isWeighInTask = isWeighInTask
+    isWeighInTask = isWeighInTask,
+    targetAmount = targetAmount.coerceAtLeast(0),
+    stepAmount = stepAmount.coerceAtLeast(0),
+    unit = unit.trim()
 )
 
 fun GateMessageEntity.toDomain(): GateMessage = GateMessage(
@@ -429,4 +516,38 @@ fun CoachChatMessage.toEntity(): CoachChatMessageEntity = CoachChatMessageEntity
     isUser = isUser,
     text = text,
     timestampMillis = timestampMillis
+)
+
+fun TaskAlarmEntity.toDomain(
+    taskTitle: String,
+    todayLog: TaskAlarmLogEntity?,
+    unit: String = ""
+): TaskAlarm = TaskAlarm(
+    amount = amount,
+    unit = unit,
+    id = id,
+    taskId = taskId,
+    taskTitle = taskTitle,
+    hour = hour,
+    minute = minute,
+    daysMask = daysMask,
+    promptText = promptText,
+    snoozeMinutes = snoozeMinutes,
+    isEnabled = isEnabled,
+    todayResponse = todayLog?.response?.let { raw ->
+        AlarmResponse.entries.firstOrNull { it.name == raw }
+    },
+    todaySnoozeCount = todayLog?.snoozeCount ?: 0
+)
+
+fun TaskAlarm.toEntity(): TaskAlarmEntity = TaskAlarmEntity(
+    id = id,
+    taskId = taskId,
+    hour = hour.coerceIn(0, 23),
+    minute = minute.coerceIn(0, 59),
+    daysMask = daysMask and TaskAlarm.EVERY_DAY_MASK,
+    promptText = promptText.trim(),
+    snoozeMinutes = snoozeMinutes.coerceIn(1, 120),
+    isEnabled = isEnabled,
+    amount = amount.coerceAtLeast(0)
 )

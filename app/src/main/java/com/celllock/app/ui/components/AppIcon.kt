@@ -31,9 +31,9 @@ import kotlinx.coroutines.withContext
 
 /** Launcher icons of installed apps, decoded once and kept in memory. */
 object AppIconCache {
-    private const val ICON_PX = 144
-    private val cache = LruCache<String, ImageBitmap>(96)
-    private val missing = mutableSetOf<String>()
+    private const val ICON_PX = 112
+    private val cache = LruCache<String, ImageBitmap>(320)
+    private val missing = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     fun peek(packageName: String): ImageBitmap? = cache.get(packageName)
 
@@ -48,8 +48,16 @@ object AppIconCache {
                     .asImageBitmap()
             }.getOrNull()
         }.also { bitmap ->
-            if (bitmap != null) cache.put(packageName, bitmap) else missing += packageName
+            if (bitmap != null) {
+                bitmap.prepareToDraw() // upload to the GPU now, not on the first scrolled frame
+                cache.put(packageName, bitmap)
+            } else missing += packageName
         }
+    }
+
+    /** Decodes icons ahead of time so scrolling a long list never waits on PackageManager. */
+    suspend fun prefetch(context: Context, packageNames: List<String>) {
+        packageNames.forEach { load(context, it) }
     }
 }
 

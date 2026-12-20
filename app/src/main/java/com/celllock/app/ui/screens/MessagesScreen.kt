@@ -52,8 +52,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.domain.model.GateMessage
-import com.celllock.app.ui.components.BrandPill
-import com.celllock.app.ui.components.HairlineDivider
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.PixelStepSlider
+import com.celllock.app.ui.components.SkyActionBlock
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.celllock.app.ui.components.QuietEmptyState
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.HairlineStrong
@@ -97,60 +103,85 @@ fun MessagesScreen(
             .background(PaperWhite),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        // Quiet summary & default wait strip — no boxed card
+        // Hero: the gate sequence on the pixel sky
         item {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            PixelSkyCard(horizon = 0.56f) {
+                Text(
+                    text = "MENSAJES · ANTES DE ENTRAR",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SkyHeadline(text = "$totalWaitSeconds", fontSize = 44)
                     Text(
-                        text = "${enabledMessages.size} activos en secuencia",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = InkPrimary
-                    )
-                    Text(
-                        text = "Total ${totalWaitSeconds}s",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                        color = InkSecondary
+                        text = " s de pausa",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = PaperWhite,
+                        modifier = Modifier.padding(bottom = 9.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Espera por defecto para nuevos mensajes",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    quickDefaults.forEach { sec ->
-                        val selected = uiState.defaultWaitSeconds == sec
-                        Text(
-                            text = "${sec}s",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = MonoFont,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (selected) PaperWhite else InkSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) InkPrimary else PaperSubtle)
-                                .clickable { viewModel.setDefaultWaitSeconds(sec) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkyPill(text = "${enabledMessages.size} activos en secuencia")
+                    val paused = uiState.messages.size - enabledMessages.size
+                    if (paused > 0) SkyPill(text = "$paused pausados", color = Color(0xFFFFE08A))
+                }
+                // Sequence strip: one pixel block per active message, width ∝ wait
+                if (enabledMessages.isNotEmpty() && totalWaitSeconds > 0) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        enabledMessages.forEachIndexed { i, msg ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(msg.waitSeconds.coerceAtLeast(1).toFloat())
+                                    .fillMaxHeight()
+                                    .background(if (i % 2 == 0) PaperWhite else PaperWhite.copy(alpha = 0.6f))
+                            )
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(22.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x40000000))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "ESPERA POR DEFECTO · NUEVOS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = PaperWhite
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    PixelStepSlider(
+                        options = (quickDefaults + uiState.defaultWaitSeconds).distinct().sorted(),
+                        selected = uiState.defaultWaitSeconds,
+                        onSelect = viewModel::setDefaultWaitSeconds,
+                        labelFor = { "${it}s" }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                SkyActionBlock(
+                    title = "Nuevo mensaje",
+                    subtitle = "se lee y se espera antes de abrir",
+                    glyph = "+",
+                    onClick = {
+                        editingMessage = null
+                        showDialog = true
+                    }
+                )
             }
-            Spacer(modifier = Modifier.height(14.dp))
-            HairlineDivider()
         }
 
         if (uiState.messages.isEmpty()) {
             item {
+                Spacer(modifier = Modifier.height(12.dp))
                 QuietEmptyState(
                     title = "Sin mensajes configurados",
                     subtitle = "Agregá los mensajes que querés leer y esperar antes de entrar a una app.",
@@ -162,25 +193,58 @@ fun MessagesScreen(
                 )
             }
         } else {
+            item(key = "sequence_header") {
+                PixelSectionTitle("Secuencia", trailing = "${uiState.messages.size} mensajes")
+            }
             itemsIndexed(
                 items = uiState.messages,
                 key = { _, msg -> msg.id }
             ) { index, message ->
-                FlatMessageRow(
-                    indexNumber = index + 1,
-                    message = message,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < uiState.messages.lastIndex,
-                    onToggleEnabled = { viewModel.toggleMessageEnabled(message) },
-                    onMoveUp = { viewModel.moveMessageUp(index) },
-                    onMoveDown = { viewModel.moveMessageDown(index) },
-                    onEdit = {
-                        editingMessage = message
-                        showDialog = true
-                    },
-                    onDelete = { viewModel.deleteMessage(message.id) }
-                )
-                HairlineDivider()
+                val first = index == 0
+                val last = index == uiState.messages.lastIndex
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = if (first) 20.dp else 0.dp,
+                                topEnd = if (first) 20.dp else 0.dp,
+                                bottomStart = if (last) 20.dp else 0.dp,
+                                bottomEnd = if (last) 20.dp else 0.dp
+                            )
+                        )
+                        .background(PaperSubtle)
+                        .padding(
+                            start = 14.dp,
+                            end = 6.dp,
+                            top = if (first) 6.dp else 0.dp,
+                            bottom = if (last) 6.dp else 0.dp
+                        )
+                ) {
+                    FlatMessageRow(
+                        indexNumber = index + 1,
+                        message = message,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < uiState.messages.lastIndex,
+                        onToggleEnabled = { viewModel.toggleMessageEnabled(message) },
+                        onMoveUp = { viewModel.moveMessageUp(index) },
+                        onMoveDown = { viewModel.moveMessageDown(index) },
+                        onEdit = {
+                            editingMessage = message
+                            showDialog = true
+                        },
+                        onDelete = { viewModel.deleteMessage(message.id) }
+                    )
+                    if (!last) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp)
+                                .height(1.dp)
+                                .background(Hairline)
+                        )
+                    }
+                }
             }
         }
 
@@ -223,29 +287,36 @@ private fun FlatMessageRow(
             .fillMaxWidth()
             .alpha(if (message.isEnabled) 1f else 0.48f)
             .clickable(onClick = onEdit)
-            .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.Top
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = String.format(Locale.getDefault(), "%02d", indexNumber),
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-            color = InkMuted,
-            modifier = Modifier.padding(top = 3.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (message.isEnabled) InkPrimary else PaperWhite),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = String.format(Locale.getDefault(), "%02d", indexNumber),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = if (message.isEnabled) Color(0xFF9FE0B5) else InkMuted
+            )
+        }
 
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = message.text,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = InkPrimary
             )
             if (!message.isEnabled) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Pausado",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "pausado",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                     color = InkMuted
                 )
             }
@@ -253,10 +324,14 @@ private fun FlatMessageRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        BrandPill(
+        Text(
             text = "${message.waitSeconds}s",
-            containerColor = PaperSubtle,
-            contentColor = InkPrimary
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = InkPrimary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(PaperWhite)
+                .padding(horizontal = 8.dp, vertical = 4.dp)
         )
 
         Box {

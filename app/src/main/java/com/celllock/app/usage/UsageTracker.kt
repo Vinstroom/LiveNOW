@@ -107,6 +107,11 @@ class UsageTracker(
                     val events = readEvents(usm, dayStart - LOOKBACK_MS, minOf(dayEnd, now))
                     if (events.isEmpty()) continue
                     val usage = UsageComputation.compute(events, dayStart, dayEnd, now, excluded)
+                    val stored = dao.getSummary(date.toString())
+                    // Same numbers as last time → no write, so the screen doesn't re-render for nothing.
+                    if (stored != null && stored.totalMs / 60_000L == usage.totalMs / 60_000L &&
+                        stored.unlocks == usage.unlocks && stored.launches == usage.launches
+                    ) continue
                     val apps = usage.apps.map { app ->
                         val (label, category) = labelAndCategory(app.packageName)
                         AppUsageDailyEntity(

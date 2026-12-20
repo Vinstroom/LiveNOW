@@ -74,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -241,12 +242,13 @@ fun CellLockAppScaffold(
                     permissionsMissing = !homeState.permissionStatus.allCorePermissionsGranted,
                     level = homeState.progress.level,
                     xp = homeState.progress.xp,
+                    xpNextLevel = homeState.xpNextLevelTarget,
+                    xpFraction = homeState.xpProgressFraction,
                     streakDays = homeState.progress.currentStreakDays,
                     mascotName = homeState.aiConfig.mascotName.ifBlank { "Meek" },
                     overallRankName = overallTierName,
                     phoneUsageToday = usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) },
                     onNavigate = ::navigateTo,
-                    onLaunchDemo = ::launchDemoGate,
                     onCloseDrawer = { scope.launch { drawerState.close() } }
                 )
             }
@@ -291,14 +293,6 @@ fun CellLockAppScaffold(
                         )
 
                         when (currentDestination) {
-                            CellLockDestination.HOME -> {
-                                TopBarPillAction(
-                                    label = "Probar",
-                                    icon = Icons.Outlined.PlayArrow,
-                                    onClick = ::launchDemoGate
-                                )
-                            }
-
                             CellLockDestination.TASKS -> {
                                 TopBarPillAction(
                                     label = "+ Nueva",
@@ -459,18 +453,15 @@ private fun GroveSideMenu(
     permissionsMissing: Boolean,
     level: Int,
     xp: Int,
+    xpNextLevel: Int,
+    xpFraction: Float,
     streakDays: Int,
     mascotName: String,
     overallRankName: String?,
     phoneUsageToday: String?,
     onNavigate: (CellLockDestination) -> Unit,
-    onLaunchDemo: () -> Unit,
     onCloseDrawer: () -> Unit
 ) {
-    val taskRatio = if (totalEnabledTasks > 0) {
-        completedTasks.toFloat() / totalEnabledTasks.toFloat()
-    } else 0f
-    val taskPct = (taskRatio * 100f).toInt()
 
     Surface(
         modifier = Modifier
@@ -609,22 +600,22 @@ private fun GroveSideMenu(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                DrawerSectionLabel("Día a día")
                 DrawerNavRow(
-                    icon = Icons.Outlined.SelfImprovement,
-                    label = "Focus Mode",
-                    selected = currentDestination == CellLockDestination.FOCUS,
-                    trailingPill = "NUEVO",
-                    onClick = { onNavigate(CellLockDestination.FOCUS) }
+                    icon = Icons.Outlined.CheckCircle,
+                    label = "Tareas diarias",
+                    selected = currentDestination == CellLockDestination.TASKS,
+                    trailingText = if (totalEnabledTasks > 0) "$completedTasks/$totalEnabledTasks" else "0",
+                    trailingColor = if (totalEnabledTasks > 0 && completedTasks == totalEnabledTasks) StatusLiveGreen else InkMuted,
+                    onClick = { onNavigate(CellLockDestination.TASKS) }
                 )
-
                 DrawerNavRow(
-                    icon = Icons.Outlined.EmojiEvents,
-                    label = "Logros",
-                    selected = currentDestination == CellLockDestination.ACHIEVEMENTS,
-                    trailingText = overallRankName ?: "—",
-                    onClick = { onNavigate(CellLockDestination.ACHIEVEMENTS) }
+                    icon = Icons.Outlined.Alarm,
+                    label = "Alarmas",
+                    selected = currentDestination == CellLockDestination.ALARMS,
+                    trailingText = activeAlarmsCount.toString(),
+                    onClick = { onNavigate(CellLockDestination.ALARMS) }
                 )
-
                 DrawerNavRow(
                     icon = Icons.Outlined.Restaurant,
                     label = "Alimentación",
@@ -632,7 +623,30 @@ private fun GroveSideMenu(
                     trailingPill = "NUEVO",
                     onClick = { onNavigate(CellLockDestination.FOOD) }
                 )
+                DrawerNavRow(
+                    icon = Icons.Outlined.MonitorWeight,
+                    label = "Balanza OKOK",
+                    selected = currentDestination == CellLockDestination.SCALE,
+                    trailingText = latestWeightKg?.let { String.format(java.util.Locale.US, "%.1fkg", it) },
+                    trailingPill = if (latestWeightKg == null) "BLE" else null,
+                    onClick = { onNavigate(CellLockDestination.SCALE) }
+                )
 
+                DrawerSectionLabel("Bloqueo")
+                DrawerNavRow(
+                    icon = Icons.Outlined.Apps,
+                    label = "Apps protegidas",
+                    selected = currentDestination == CellLockDestination.APPS,
+                    trailingText = protectedApps.size.toString(),
+                    onClick = { onNavigate(CellLockDestination.APPS) }
+                )
+                DrawerNavRow(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    label = "Mensajes",
+                    selected = currentDestination == CellLockDestination.MESSAGES,
+                    trailingText = activeMessagesCount.toString(),
+                    onClick = { onNavigate(CellLockDestination.MESSAGES) }
+                )
                 DrawerNavRow(
                     icon = Icons.Outlined.QueryStats,
                     label = "Uso del teléfono",
@@ -641,63 +655,34 @@ private fun GroveSideMenu(
                     onClick = { onNavigate(CellLockDestination.USAGE) }
                 )
 
+                DrawerSectionLabel("Progreso")
                 DrawerNavRow(
-                    icon = Icons.Outlined.MonitorWeight,
-                    label = "Balanza OKOK",
-                    selected = currentDestination == CellLockDestination.SCALE,
-                    trailingText = latestWeightKg?.let { "${it}kg" },
-                    trailingPill = if (latestWeightKg == null) "BLE" else null,
-                    onClick = { onNavigate(CellLockDestination.SCALE) }
+                    icon = Icons.Outlined.SelfImprovement,
+                    label = "Focus Mode",
+                    selected = currentDestination == CellLockDestination.FOCUS,
+                    onClick = { onNavigate(CellLockDestination.FOCUS) }
+                )
+                DrawerNavRow(
+                    icon = Icons.Outlined.EmojiEvents,
+                    label = "Logros",
+                    selected = currentDestination == CellLockDestination.ACHIEVEMENTS,
+                    trailingText = overallRankName ?: "—",
+                    onClick = { onNavigate(CellLockDestination.ACHIEVEMENTS) }
                 )
 
-                DrawerNavRow(
-                    icon = Icons.Outlined.CheckCircle,
-                    label = "Tareas diarias",
-                    selected = currentDestination == CellLockDestination.TASKS,
-                    trailingText = if (totalEnabledTasks > 0) "$completedTasks/$totalEnabledTasks" else "0",
-                    onClick = { onNavigate(CellLockDestination.TASKS) }
-                )
-
-                DrawerNavRow(
-                    icon = Icons.Outlined.Alarm,
-                    label = "Alarmas",
-                    selected = currentDestination == CellLockDestination.ALARMS,
-                    trailingText = activeAlarmsCount.toString(),
-                    onClick = { onNavigate(CellLockDestination.ALARMS) }
-                )
-
-                DrawerNavRow(
-                    icon = Icons.Outlined.ChatBubbleOutline,
-                    label = "Mensajes",
-                    selected = currentDestination == CellLockDestination.MESSAGES,
-                    trailingText = activeMessagesCount.toString(),
-                    onClick = { onNavigate(CellLockDestination.MESSAGES) }
-                )
-
-                DrawerNavRow(
-                    icon = Icons.Outlined.Apps,
-                    label = "Apps protegidas",
-                    selected = currentDestination == CellLockDestination.APPS,
-                    trailingText = protectedApps.size.toString(),
-                    onClick = { onNavigate(CellLockDestination.APPS) }
-                )
-
+                DrawerSectionLabel("Ajustes")
                 DrawerNavRow(
                     icon = Icons.Outlined.Shield,
-                    label = "Seguridad y acceso",
+                    label = "Seguridad y permisos",
                     selected = currentDestination == CellLockDestination.SETTINGS,
-                    trailingPill = if (hasPassword) "PIN ${passwordRepeats}x" else null,
+                    trailingText = if (permissionsMissing) "Pendiente" else null,
+                    trailingColor = if (permissionsMissing) BrandVermilion else InkMuted,
+                    trailingPill = if (!permissionsMissing && hasPassword) "PIN ${passwordRepeats}x" else null,
                     onClick = { onNavigate(CellLockDestination.SETTINGS) }
                 )
-
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Text(
-                    text = "Apps activas",
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = InkMuted,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+                DrawerSectionLabel("Apps activas")
 
                 if (protectedApps.isEmpty()) {
                     Text(
@@ -723,107 +708,94 @@ private fun GroveSideMenu(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Surface(
+            // Level card: a tiny pixel sky, same language as Home's level hero
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigate(CellLockDestination.TASKS) },
-                shape = RoundedCornerShape(12.dp),
-                color = PaperWhite,
-                border = BorderStroke(1.dp, Hairline),
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MiniProgressRing(
-                        progress = taskRatio,
-                        color = if (taskPct == 100 && totalEnabledTasks > 0) StatusLiveGreen else BrandVermilion,
-                        size = 18.dp,
-                        strokeWidth = 2.5.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Tareas · Hoy",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = InkPrimary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$taskPct%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                        color = InkSecondary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            DrawerNavRow(
-                icon = Icons.Outlined.PlayArrow,
-                label = "Probar bloqueo (Demo)",
-                selected = false,
-                onClick = onLaunchDemo
-            )
-            DrawerNavRow(
-                icon = Icons.Outlined.Tune,
-                label = "Permisos",
-                selected = false,
-                trailingText = if (permissionsMissing) "Pendiente" else null,
-                trailingColor = if (permissionsMissing) BrandVermilion else InkMuted,
-                onClick = { onNavigate(CellLockDestination.SETTINGS) }
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(PaperSubtle)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { onNavigate(CellLockDestination.HOME) }
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(InkPrimary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "N$level",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MonoFont,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = PaperWhite
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Nivel $level",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = InkPrimary,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "$xp XP · Racha ${streakDays}d",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                com.celllock.app.ui.components.AsciiSkyBackdrop(
+                    modifier = Modifier.matchParentSize(),
+                    horizon = 0.5f
+                )
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF1E3A2E)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "N$level",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = MonoFont,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color(0xFF9FE0B5)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Nivel $level",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = MonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    shadow = com.celllock.app.ui.components.SkyHeadlineShadow
+                                ),
+                                color = PaperWhite,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "$xp / $xpNextLevel XP",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MonoFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    shadow = com.celllock.app.ui.components.SkyHeadlineShadow
+                                ),
+                                color = PaperWhite,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = "🔥 ${streakDays}d",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = InkPrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xEBFFFFFF))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    com.celllock.app.ui.components.PixelProgress(
+                        fraction = xpFraction,
+                        color = PaperWhite,
+                        trackColor = Color(0x4DFFFFFF),
+                        segments = 20,
+                        height = 6.dp
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DrawerSectionLabel(title: String) {
+    Text(
+        text = "▚ " + title.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = MonoFont,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp
+        ),
+        color = InkMuted,
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 4.dp)
+    )
 }
 
 @Composable

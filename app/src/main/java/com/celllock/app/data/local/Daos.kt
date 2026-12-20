@@ -380,6 +380,9 @@ interface UsageDao {
     @Query("SELECT * FROM usage_day_summary WHERE dateKey = :dateKey LIMIT 1")
     fun observeSummary(dateKey: String): Flow<UsageDaySummaryEntity?>
 
+    @Query("SELECT * FROM usage_day_summary WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getSummary(dateKey: String): UsageDaySummaryEntity?
+
     @Query("SELECT * FROM usage_day_summary WHERE dateKey >= :fromKey ORDER BY dateKey ASC")
     fun observeSummariesSince(fromKey: String): Flow<List<UsageDaySummaryEntity>>
 

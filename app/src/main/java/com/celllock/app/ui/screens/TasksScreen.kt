@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -60,11 +59,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.domain.model.DailyTask
 import com.celllock.app.domain.model.TaskAlarm
 import com.celllock.app.ui.components.CelebrationSoundPlayer
-import com.celllock.app.ui.components.CleanProgressTrack
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
+import com.celllock.app.ui.theme.BrandVermilion
+import androidx.compose.ui.graphics.Color
 import com.celllock.app.ui.components.ConfettiBurstOverlay
-import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.QuietEmptyState
-import com.celllock.app.ui.components.QuietXpTag
 import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.HairlineStrong
@@ -108,49 +111,80 @@ fun TasksScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
         ) {
-        // Flat toggle row — no card wrapper
+        // Hero: today's progress on the pixel sky + the "require all" switch on the meadow
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            val enabled = uiState.tasks.filter { it.isEnabled }
+            val done = enabled.count { it.isCompletedToday }
+            val xpEarned = enabled.filter { it.isCompletedToday }.sumOf { it.xpReward }
+            val xpTotal = enabled.sumOf { it.xpReward }
+            PixelSkyCard(horizon = 0.6f) {
+                Text(
+                    text = "TAREAS · HOY",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SkyHeadline(text = "$done", fontSize = 44)
                     Text(
-                        text = "Exigir todas antes de continuar",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = InkPrimary
-                    )
-                    Text(
-                        text = if (uiState.requireAllTasksToContinue) {
-                            "Obligatorio completar todas las tareas activas"
-                        } else {
-                            "Podés repasarlas y continuar cuando quieras"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                        text = " / ${enabled.size}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = PaperWhite,
+                        modifier = Modifier.padding(bottom = 9.dp)
                     )
                 }
-                Switch(
-                    checked = uiState.requireAllTasksToContinue,
-                    onCheckedChange = viewModel::setRequireAllTasks,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = PaperWhite,
-                        checkedTrackColor = InkPrimary,
-                        uncheckedThumbColor = InkSecondary,
-                        uncheckedTrackColor = PaperHover,
-                        uncheckedBorderColor = HairlineStrong
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkyPill(text = "+$xpEarned / $xpTotal XP", color = Color(0xFF9FE0B5))
+                    if (enabled.isNotEmpty() && done == enabled.size) SkyPill(text = "¡día completo!")
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                PixelProgress(
+                    fraction = if (enabled.isEmpty()) 0f else done.toFloat() / enabled.size,
+                    color = PaperWhite,
+                    trackColor = Color(0x4DFFFFFF),
+                    segments = 30,
+                    height = 8.dp
                 )
+                Spacer(modifier = Modifier.height(26.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xEBFFFFFF))
+                        .clickable { viewModel.setRequireAllTasks(!uiState.requireAllTasksToContinue) }
+                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Exigir todas antes de continuar",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = if (uiState.requireAllTasksToContinue) "obligatorio completar todas" else "podés repasarlas y seguir",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                            color = InkMuted
+                        )
+                    }
+                    Switch(
+                        checked = uiState.requireAllTasksToContinue,
+                        onCheckedChange = viewModel::setRequireAllTasks,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PaperWhite,
+                            checkedTrackColor = InkPrimary,
+                            uncheckedThumbColor = InkSecondary,
+                            uncheckedTrackColor = PaperHover,
+                            uncheckedBorderColor = HairlineStrong
+                        )
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            HairlineDivider()
         }
 
         if (uiState.tasks.isEmpty()) {
             item {
+                Spacer(modifier = Modifier.height(12.dp))
                 QuietEmptyState(
                     title = "No hay tareas diarias",
                     subtitle = "Agregá hábitos para mostrar al abrir tus apps protegidas.",
@@ -162,49 +196,102 @@ fun TasksScreen(
                 )
             }
         } else {
-            itemsIndexed(
-                items = uiState.tasks,
-                key = { _, task -> task.id }
-            ) { index, task ->
-                FlatTaskRow(
-                    task = task,
-                    alarms = uiState.alarmsByTask[task.id].orEmpty(),
-                    onOpenAlarms = onOpenAlarms,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < uiState.tasks.lastIndex,
-                    onToggleCompleted = {
-                        if (!task.isCompletedToday) {
-                            confettiBurstKey += 1
-                            val enabledTasks = uiState.tasks.filter { it.isEnabled }
-                            val willCompleteAll = enabledTasks.isNotEmpty() && enabledTasks.all {
-                                it.id == task.id || it.isCompletedToday
+            val groups = listOf(
+                "Activas" to uiState.tasks.filter { it.isEnabled },
+                "Pausadas" to uiState.tasks.filter { !it.isEnabled }
+            ).filter { it.second.isNotEmpty() }
+            groups.forEachIndexed { groupIndex, (groupTitle, groupTasks) ->
+                item(key = "header_$groupTitle") {
+                    PixelSectionTitle(
+                        groupTitle,
+                        trailing = if (groupIndex == 0) "+ Nueva" else "${groupTasks.size}",
+                        trailingColor = if (groupIndex == 0) BrandVermilion else InkSecondary,
+                        onTrailingClick = if (groupIndex == 0) {
+                            {
+                                editingTask = null
+                                showDialog = true
                             }
-                            if (willCompleteAll) {
-                                CelebrationSoundPlayer.playAllTasksCompleteFanfare(context)
-                            } else {
-                                CelebrationSoundPlayer.playTaskCompleteChime(context)
+                        } else null
+                    )
+                }
+                itemsIndexed(
+                    items = groupTasks,
+                    key = { _, task -> task.id }
+                ) { indexInGroup, task ->
+                    val index = uiState.tasks.indexOf(task)
+                    val first = indexInGroup == 0
+                    val last = indexInGroup == groupTasks.lastIndex
+                    // One continuous subtle card built from per-row slices (keeps lazy rows)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = if (first) 20.dp else 0.dp,
+                                    topEnd = if (first) 20.dp else 0.dp,
+                                    bottomStart = if (last) 20.dp else 0.dp,
+                                    bottomEnd = if (last) 20.dp else 0.dp
+                                )
+                            )
+                            .background(PaperSubtle)
+                            .padding(
+                                start = 14.dp,
+                                end = 6.dp,
+                                top = if (first) 6.dp else 0.dp,
+                                bottom = if (last) 6.dp else 0.dp
+                            )
+                    ) {
+                        Column {
+                            FlatTaskRow(
+                                task = task,
+                                alarms = uiState.alarmsByTask[task.id].orEmpty(),
+                                onOpenAlarms = onOpenAlarms,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < uiState.tasks.lastIndex,
+                                onToggleCompleted = {
+                                    if (!task.isCompletedToday) {
+                                        confettiBurstKey += 1
+                                        val enabledTasks = uiState.tasks.filter { it.isEnabled }
+                                        val willCompleteAll = enabledTasks.isNotEmpty() && enabledTasks.all {
+                                            it.id == task.id || it.isCompletedToday
+                                        }
+                                        if (willCompleteAll) {
+                                            CelebrationSoundPlayer.playAllTasksCompleteFanfare(context)
+                                        } else {
+                                            CelebrationSoundPlayer.playTaskCompleteChime(context)
+                                        }
+                                    }
+                                    viewModel.toggleTaskCompletion(task)
+                                },
+                                onAddDose = {
+                                    CelebrationSoundPlayer.playTaskCompleteChime(context)
+                                    if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
+                                        confettiBurstKey += 1
+                                    }
+                                    viewModel.addDose(task)
+                                },
+                                onUndoDose = { viewModel.undoDose(task) },
+                                onToggleEnabled = { viewModel.toggleTaskEnabled(task) },
+                                onMoveUp = { viewModel.moveTaskUp(index) },
+                                onMoveDown = { viewModel.moveTaskDown(index) },
+                                onEdit = {
+                                    editingTask = task
+                                    showDialog = true
+                                },
+                                onDelete = { viewModel.deleteTask(task.id) }
+                            )
+                            if (!last) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = 8.dp)
+                                        .height(1.dp)
+                                        .background(Hairline)
+                                )
                             }
                         }
-                        viewModel.toggleTaskCompletion(task)
-                    },
-                    onAddDose = {
-                        CelebrationSoundPlayer.playTaskCompleteChime(context)
-                        if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
-                            confettiBurstKey += 1
-                        }
-                        viewModel.addDose(task)
-                    },
-                    onUndoDose = { viewModel.undoDose(task) },
-                    onToggleEnabled = { viewModel.toggleTaskEnabled(task) },
-                    onMoveUp = { viewModel.moveTaskUp(index) },
-                    onMoveDown = { viewModel.moveTaskDown(index) },
-                    onEdit = {
-                        editingTask = task
-                        showDialog = true
-                    },
-                    onDelete = { viewModel.deleteTask(task.id) }
-                )
-                HairlineDivider()
+                    }
+                }
             }
         }
 
@@ -257,15 +344,15 @@ private fun FlatTaskRow(
             .fillMaxWidth()
             .alpha(if (task.isEnabled) 1f else 0.48f)
             .clickable(onClick = onToggleCompleted)
-            .padding(vertical = 13.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Minimal circular check
+        // Square pixel checkbox (same as Home)
         Box(
             modifier = Modifier
-                .size(21.dp)
-                .clip(CircleShape)
-                .background(if (task.isCompletedToday) InkPrimary else HairlineStrong),
+                .size(24.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (task.isCompletedToday) StatusLiveGreen else PaperWhite),
             contentAlignment = Alignment.Center
         ) {
             if (task.isCompletedToday) {
@@ -273,14 +360,7 @@ private fun FlatTaskRow(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Completada",
                     tint = PaperWhite,
-                    modifier = Modifier.size(13.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(PaperWhite)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -290,14 +370,14 @@ private fun FlatTaskRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = if (task.isCompletedToday) InkMuted else InkPrimary,
                 textDecoration = if (task.isCompletedToday) TextDecoration.LineThrough else TextDecoration.None
             )
             if (task.description.isNotBlank() || !task.isEnabled) {
                 Text(
                     text = if (!task.isEnabled) "Pausada" else task.description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                     color = InkMuted
                 )
             }
@@ -313,11 +393,12 @@ private fun FlatTaskRow(
                         color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    CleanProgressTrack(
-                        progress = task.progressFraction,
+                    PixelProgress(
+                        fraction = task.progressFraction,
                         color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary,
                         trackColor = Hairline,
-                        height = 5.dp,
+                        segments = 14,
+                        height = 6.dp,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -332,17 +413,18 @@ private fun FlatTaskRow(
         if (task.isQuantified && task.isEnabled) {
             Text(
                 text = "+${task.formatAmount(task.effectiveStep)}",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                 color = PaperWhite,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(InkPrimary)
                     .clickable(onClick = onAddDose)
                     .padding(horizontal = 10.dp, vertical = 7.dp)
             )
         } else {
-            QuietXpTag(
-                xp = task.xpReward,
+            Text(
+                text = "+${task.xpReward} XP",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                 color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
             )
         }
@@ -430,21 +512,25 @@ private fun FlatTaskRow(
 private fun TaskAlarmChips(alarms: List<TaskAlarm>, onClick: () -> Unit) {
     FlowRow(
         modifier = Modifier
-            .padding(top = 4.dp)
+            .padding(top = 6.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         alarms.forEach { alarm ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.alpha(if (alarm.isEnabled) 1f else 0.45f)
+                modifier = Modifier
+                    .alpha(if (alarm.isEnabled) 1f else 0.45f)
+                    .clip(RoundedCornerShape(50))
+                    .background(PaperWhite)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = "⏰ ${alarm.timeLabel}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                     color = InkSecondary
                 )
                 alarmResponseTag(alarm.todayResponse)?.let { (label, color) ->

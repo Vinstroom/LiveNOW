@@ -1,5 +1,6 @@
 package com.celllock.app.enforcement
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -416,12 +417,19 @@ internal fun LockGateScreen(
                                         talking = gateSpeech.isTalking
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
-                                    SpeechText(
-                                        speech = gateSpeech,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InkSecondary,
-                                        maxLines = 3
-                                    )
+                                    // Full message, never ellipsized: scrolls inside a capped box if it is long
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(max = 150.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
+                                        SpeechText(
+                                            speech = gateSpeech,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = InkSecondary
+                                        )
+                                    }
                                 }
                             }
 

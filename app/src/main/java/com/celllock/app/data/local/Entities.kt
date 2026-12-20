@@ -289,7 +289,7 @@ data class WeightRecordEntity(
 data class AiCoachConfigEntity(
     @PrimaryKey val id: Int = 1,
     val mistralApiKey: String = "",
-    val modelId: String = "mistral-small-latest",
+    val modelId: String = "mistral-5-flash",
     val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )

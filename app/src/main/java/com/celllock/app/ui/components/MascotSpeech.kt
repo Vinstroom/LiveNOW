@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.ui.theme.InkPrimary
+import com.celllock.app.ui.theme.InkSecondary
 import com.celllock.app.ui.theme.PaperSubtle
 import kotlinx.coroutines.delay
 
@@ -104,7 +107,8 @@ fun SpeechText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
-    maxLines: Int = Int.MAX_VALUE
+    maxLines: Int = Int.MAX_VALUE,
+    onOverflowChange: ((Boolean) -> Unit)? = null
 ) {
     val annotated: AnnotatedString = remember(speech.fullText, speech.visibleCount, color) {
         buildAnnotatedString {
@@ -121,7 +125,8 @@ fun SpeechText(
         style = style,
         modifier = modifier,
         maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout -> onOverflowChange?.invoke(layout.hasVisualOverflow) }
     )
 }
 
@@ -139,6 +144,9 @@ fun MascotSpeechBubble(
     onClick: (() -> Unit)? = null
 ) {
     val speech = rememberMascotSpeech(text)
+    // Long answers never get lost: "ver más" opens the full message inside the bubble.
+    var expanded by remember(text) { mutableStateOf(false) }
+    var overflowing by remember(text) { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -178,8 +186,24 @@ fun MascotSpeechBubble(
                 speech = speech,
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkPrimary,
-                maxLines = maxLines
+                maxLines = if (expanded) Int.MAX_VALUE else maxLines,
+                onOverflowChange = { if (!expanded) overflowing = it }
             )
+            if (overflowing || expanded) {
+                Text(
+                    text = if (expanded) "ver menos ▴" else "ver más ▾",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = InkSecondary,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable {
+                            speech.skip()
+                            expanded = !expanded
+                        }
+                        .padding(vertical = 2.dp)
+                )
+            }
         }
     }
 }

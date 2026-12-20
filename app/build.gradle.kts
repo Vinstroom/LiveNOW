@@ -21,6 +21,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Debuggable builds run Compose much slower (ART skips most optimizations),
+            // which made long lists like "Uso del teléfono" stutter. Same debug signing
+            // key, so `adb install -r` still updates in place and keeps the data.
+            isDebuggable = false
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

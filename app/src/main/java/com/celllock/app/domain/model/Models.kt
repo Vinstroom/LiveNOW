@@ -196,7 +196,7 @@ data class WeightRecord(
 
 data class AiCoachConfig(
     val mistralApiKey: String = "",
-    val modelId: String = "mistral-small-latest",
+    val modelId: String = "mistral-5-flash",
     val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )

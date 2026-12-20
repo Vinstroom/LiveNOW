@@ -1,7 +1,20 @@
 package com.celllock.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.PaperStatChip
+import com.celllock.app.ui.components.PixelCard
+import com.celllock.app.ui.components.PixelStepSlider
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.sp
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
+import com.celllock.app.ui.theme.Hairline
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -49,10 +60,7 @@ import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.enforcement.PermissionHelper
 import com.celllock.app.ui.components.BadgeEmblem
 import com.celllock.app.ui.components.CellLockMascot
-import com.celllock.app.ui.components.CleanProgressTrack
-import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.MascotSpeechBubble
-import com.celllock.app.ui.components.QuietSectionLabel
 import com.celllock.app.ui.components.dark
 import com.celllock.app.ui.components.icon
 import com.celllock.app.ui.theme.BrandVermilion
@@ -140,70 +148,144 @@ fun FocusScreen(
             }
         }
 
+        // Duration picker on the pixel sky (same language as Alimentación / Uso)
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FocusRules.DURATIONS.take(2).forEach { minutes ->
-                    DurationCard(minutes, selected == minutes, Modifier.weight(1f)) { selected = minutes }
+            PixelSkyCard(horizon = 0.6f) {
+                Text(
+                    text = "FOCUS MODE · ELEGÍ TIEMPO",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    SkyHeadline(text = "$selected", fontSize = 48)
+                    Text(
+                        text = " min",
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = PaperWhite,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkyPill(text = "+${FocusRules.rewardXp(selected)} XP", color = Color(0xFF9FE0B5))
+                    SkyPill(text = "rendirse −${FocusRules.penaltyXp(selected)} XP", color = Color(0xFFFFC2B0))
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+                PixelStepSlider(
+                    options = FocusRules.DURATIONS,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    labelFor = { "$it'" }
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                // Start: a white "meadow" block, same family as the sky chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (accessibilityOn) 1f else 0.55f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xF2FFFFFF))
+                        .clickable(enabled = accessibilityOn) { confirming = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(InkPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "▶",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF9FE0B5)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "EMPEZAR FOCUS",
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = if (accessibilityOn) "solo inicio y llamadas · $selected min" else "activá Accesibilidad primero",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                            color = InkMuted
+                        )
+                    }
+                    Text(text = "›", style = MaterialTheme.typography.titleLarge, color = InkMuted)
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FocusRules.DURATIONS.drop(2).forEach { minutes ->
-                    DurationCard(minutes, selected == minutes, Modifier.weight(1f)) { selected = minutes }
-                }
-            }
+            Text(
+                text = "Salir antes pide tu contraseña y cuesta el doble del XP que ibas a ganar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+                modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp)
+            )
         }
 
         item {
-            Button(
-                onClick = { confirming = true },
-                enabled = accessibilityOn,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = InkPrimary, contentColor = PaperWhite),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-            ) {
-                Text("Empezar Focus Mode · $selected min", style = MaterialTheme.typography.titleMedium)
+            PixelSectionTitle("Tu foco", trailing = "total")
+            PixelCard {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaperStatChip("Completados", stats.completedSessions.toString(), Modifier.weight(1f), valueColor = StatusLiveGreen)
+                    PaperStatChip("Minutos", stats.completedMinutes.toString(), Modifier.weight(1f))
+                    PaperStatChip(
+                        "Abandonados",
+                        stats.abortedSessions.toString(),
+                        Modifier.weight(1f),
+                        valueColor = if (stats.abortedSessions > 0) StatusErrorRed else InkPrimary
+                    )
+                }
             }
-            Text(
-                text = "Solo vas a poder usar el inicio y las llamadas. Salir antes pide tu contraseña " +
-                    "y cuesta el doble del XP que ibas a ganar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted,
-                modifier = Modifier.padding(top = 8.dp)
-            )
         }
 
         if (focusBadge != null) {
             item {
+                PixelSectionTitle(
+                    "Insignia de foco",
+                    trailing = "Logros ›",
+                    trailingColor = BrandVermilion,
+                    onTrailingClick = onOpenAchievements
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(PaperSubtle)
                         .clickable(onClick = onOpenAchievements)
-                        .padding(12.dp),
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BadgeEmblem(tier = focusBadge.tier, icon = BadgeCategory.FOCUS.icon, size = 68.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(PaperWhite)
+                            .padding(4.dp)
+                    ) {
+                        BadgeEmblem(tier = focusBadge.tier, icon = BadgeCategory.FOCUS.icon, size = 60.dp)
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = focusBadge.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = InkPrimary
                         )
                         Text(
                             text = focusBadge.tier?.displayName ?: "Completá 15 min para Hierro",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
                             color = focusBadge.tier?.dark ?: InkMuted
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        CleanProgressTrack(
-                            progress = focusBadge.progressToNext,
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PixelProgress(
+                            fraction = focusBadge.progressToNext,
                             color = focusBadge.nextTier?.dark ?: InkPrimary,
-                            height = 5.dp
+                            trackColor = Hairline,
+                            segments = 16,
+                            height = 6.dp
                         )
                         focusBadge.nextTier?.let { next ->
                             Text(
@@ -218,46 +300,54 @@ fun FocusScreen(
             }
         }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Completados", stats.completedSessions.toString(), Modifier.weight(1f))
-                StatTile("Minutos", stats.completedMinutes.toString(), Modifier.weight(1f))
-                StatTile("Abandonados", stats.abortedSessions.toString(), Modifier.weight(1f))
-            }
-        }
-
         if (stats.recent.isNotEmpty()) {
             item {
-                QuietSectionLabel(title = "Historial")
-                HairlineDivider()
-            }
-            items(stats.recent, key = { it.id }) { entry ->
+                PixelSectionTitle("Historial", trailing = "${stats.recent.size} sesiones")
                 val format = remember { SimpleDateFormat("EEE d MMM · HH:mm", Locale("es", "AR")) }
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(PaperSubtle)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${entry.plannedMinutes} min · ${if (entry.completed) "Completado" else "Abandonado"}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = InkPrimary
-                        )
-                        Text(
-                            text = format.format(Date(entry.startedAtMillis)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
+                    stats.recent.forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(if (entry.completed) StatusLiveGreen else StatusErrorRed)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${entry.plannedMinutes} min · ${if (entry.completed) "Completado" else "Abandonado"}",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = InkPrimary
+                                )
+                                Text(
+                                    text = format.format(Date(entry.startedAtMillis)),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                    color = InkMuted
+                                )
+                            }
+                            Text(
+                                text = if (entry.xpDelta >= 0) "+${entry.xpDelta} XP" else "${entry.xpDelta} XP",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                color = PaperWhite,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (entry.completed) StatusLiveGreen else StatusErrorRed)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
-                    Text(
-                        text = if (entry.xpDelta >= 0) "+${entry.xpDelta} XP" else "${entry.xpDelta} XP",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                        color = if (entry.completed) StatusLiveGreen else StatusErrorRed
-                    )
                 }
-                HairlineDivider()
             }
         }
         item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -292,58 +382,5 @@ fun FocusScreen(
                 TextButton(onClick = { confirming = false }) { Text("Todavía no", color = InkSecondary) }
             }
         )
-    }
-}
-
-@Composable
-private fun DurationCard(minutes: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) InkPrimary else PaperSubtle)
-            .border(1.dp, if (selected) InkPrimary else PaperSubtle, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = minutes.toString(),
-                style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, fontSize = 40.sp),
-                color = if (selected) PaperWhite else InkPrimary
-            )
-            Text(
-                text = " min",
-                style = MaterialTheme.typography.titleSmall,
-                color = if (selected) PaperWhite.copy(alpha = 0.8f) else InkSecondary,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-        }
-        Text(
-            text = "+${FocusRules.rewardXp(minutes)} XP",
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-            color = if (selected) StatusLiveGreen else StatusLiveGreen
-        )
-        Text(
-            text = "Rendirse: −${FocusRules.penaltyXp(minutes)} XP",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) BrandVermilion else InkMuted
-        )
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(PaperSubtle)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-            color = InkPrimary
-        )
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = InkMuted)
     }
 }

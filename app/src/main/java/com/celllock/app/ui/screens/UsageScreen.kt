@@ -54,7 +54,16 @@ import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.enforcement.PermissionHelper
 import com.celllock.app.ui.components.AppIcon
-import com.celllock.app.ui.components.CleanProgressTrack
+import com.celllock.app.ui.components.AppIconCache
+import com.celllock.app.ui.components.PixelColumnLabels
+import com.celllock.app.ui.components.PixelColumns
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.SkyChip
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyHeadlineShadow
+import com.celllock.app.ui.components.SkyPill
 import com.celllock.app.ui.components.MascotSpeechBubble
 import com.celllock.app.ui.components.QuietSectionLabel
 import com.celllock.app.ui.theme.BrandVermilion
@@ -98,9 +107,9 @@ fun UsageScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            // MainActivity already syncs the last 2 days on every resume.
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasPermission = PermissionHelper.getPermissionStatus(context).hasUsageStatsPermission
-                tracker.syncAsync()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -109,8 +118,8 @@ fun UsageScreen(
     // Keep "today" live while the screen is open.
     LaunchedEffect(hasPermission) {
         while (hasPermission) {
-            tracker.sync(days = 1)
             delay(60_000L)
+            tracker.sync(days = 1)
         }
     }
 
@@ -127,7 +136,37 @@ fun UsageScreen(
     val lockedFlow = remember { container.lockedAppRepository.observeLockedApps() }
     val locked by lockedFlow.collectAsState(initial = emptyList<LockedApp>())
     val syncing by tracker.syncing.collectAsState()
-    val lockedPackages = locked.map { it.packageName }.toSet()
+    val lockedPackages = remember(locked) { locked.map { it.packageName }.toSet() }
+
+    // Permission just granted and nothing stored yet → read the whole week once.
+    LaunchedEffect(hasPermission, recent.isEmpty()) {
+        if (hasPermission && recent.isEmpty()) tracker.syncAsync(days = 7)
+    }
+
+    // Everything each row shows, computed once per data change (not per frame while scrolling).
+    val dayTotalMs = day?.totalMs ?: 0L
+    val rows = remember(apps, dayTotalMs, lockedPackages) {
+        val total = dayTotalMs.coerceAtLeast(1L)
+        apps.map { app ->
+            val share = app.foregroundMs.toFloat() / total
+            UsageRowModel(
+                app = app,
+                time = UsageTracker.formatMs(app.foregroundMs),
+                subtitle = "${app.category} · ${app.launches} ${if (app.launches == 1) "apertura" else "aperturas"} · ${(share * 100).roundToInt()}%",
+                share = share.coerceIn(0f, 1f),
+                isProtected = app.packageName in lockedPackages,
+                canProtect = app.packageName != context.packageName
+            )
+        }
+    }
+    val categories = remember(apps) {
+        apps.groupBy { it.category }
+            .map { (cat, list) -> cat to list.sumOf { it.foregroundMs } }
+            .sortedByDescending { it.second }
+    }
+    LaunchedEffect(apps) {
+        AppIconCache.prefetch(context.applicationContext, apps.map { it.packageName })
+    }
 
     val pastDays = recent.filter { it.dateKey < selectedKey && it.totalMs > 0 }.takeLast(7)
     val average = if (pastDays.isNotEmpty()) pastDays.sumOf { it.totalMs } / pastDays.size else 0L
@@ -192,8 +231,9 @@ fun UsageScreen(
 
         if (day != null && day!!.totalMs > 0) {
             item {
+                val insight = remember(day, apps, average, selected) { usageInsight(day!!, apps, average, selected == today) }
                 MascotSpeechBubble(
-                    text = usageInsight(day!!, apps, average, selected == today),
+                    text = insight,
                     mood = when {
                         average > 0 && day!!.totalMs > average * 1.2 -> MascotMood.STRICT
                         average > 0 && day!!.totalMs < average * 0.85 -> MascotMood.PROUD
@@ -205,39 +245,28 @@ fun UsageScreen(
             }
 
             item {
-                QuietSectionLabel("Por hora")
-                HourlyChart(day!!.hourlyMs)
-            }
-
-            item {
-                QuietSectionLabel("Últimos 7 días")
-                WeekChart(
-                    days = (6 downTo 0).map { today.minusDays(it.toLong()) },
-                    recent = recent,
-                    selected = selected,
-                    onSelect = { selected = it }
+                val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+                PixelSectionTitle(
+                    "Últimos 7 días",
+                    trailing = if (average > 0) "promedio ${UsageTracker.formatMs(average)}" else null
                 )
+                WeekChart(days = days, recent = recent, selected = selected, onSelect = { selected = it })
             }
 
-            val categories = apps.groupBy { it.category }
-                .map { (cat, list) -> cat to list.sumOf { it.foregroundMs } }
-                .sortedByDescending { it.second }
             if (categories.isNotEmpty()) {
                 item {
-                    QuietSectionLabel("Por categoría")
+                    PixelSectionTitle("Por categoría")
                     CategoryBreakdown(categories, day!!.totalMs)
                 }
             }
 
             item {
-                QuietSectionLabel("Todas las apps (${apps.size})")
+                PixelSectionTitle("Todas las apps", trailing = "${apps.size} apps")
             }
-            items(apps, key = { it.packageName }) { app ->
+            items(rows, key = { it.app.packageName }, contentType = { "app" }) { row ->
+                val app = row.app
                 AppUsageRow(
-                    app = app,
-                    totalMs = day!!.totalMs,
-                    isProtected = app.packageName in lockedPackages,
-                    canProtect = app.packageName != context.packageName,
+                    row = row,
                     onProtect = {
                         scope.launch {
                             container.lockedAppRepository.upsertLockedApp(
@@ -264,40 +293,61 @@ fun UsageScreen(
 
 @Composable
 private fun UsageHero(day: UsageDay?, average: Long, previous: UsageDay?, isToday: Boolean, syncing: Boolean) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(InkPrimary)
-            .padding(18.dp)
-    ) {
+    PixelSkyCard(horizon = 0.76f) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (isToday) "Tiempo en el celular hoy" else "Tiempo en el celular",
-                style = MaterialTheme.typography.labelLarge,
-                color = PaperWhite.copy(alpha = 0.7f),
+                text = if (isToday) "EN PANTALLA · HOY" else "EN PANTALLA",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, shadow = SkyHeadlineShadow
+                ),
+                color = PaperWhite,
                 modifier = Modifier.weight(1f)
             )
             if (syncing) CircularProgressIndicator(color = PaperWhite, strokeWidth = 1.5.dp, modifier = Modifier.size(14.dp))
         }
-        Text(
-            text = day?.let { UsageTracker.formatMs(it.totalMs) } ?: "—",
-            style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, fontSize = 44.sp),
-            color = PaperWhite
-        )
-        if (day != null && average > 0) {
-            val diff = ((day.totalMs - average) * 100.0 / average).roundToInt()
-            Text(
-                text = "${if (diff >= 0) "▲" else "▼"} ${abs(diff)}% vs tu promedio (${UsageTracker.formatMs(average)})",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (diff > 10) Color(0xFFFF9C8F) else if (diff < -10) Color(0xFF9FE0B5) else PaperWhite.copy(alpha = 0.8f)
-            )
+        Spacer(modifier = Modifier.height(2.dp))
+        SkyHeadline(day?.let { UsageTracker.formatMs(it.totalMs) } ?: "—", fontSize = 44)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (day != null && average > 0) {
+                val diff = ((day.totalMs - average) * 100.0 / average).roundToInt()
+                SkyPill(
+                    "${if (diff >= 0) "▲" else "▼"} ${abs(diff)}% vs promedio",
+                    color = when {
+                        diff > 10 -> Color(0xFFFFC2B8)
+                        diff < -10 -> Color(0xFFC6F5D5)
+                        else -> PaperWhite
+                    }
+                )
+            }
+            day?.peakHour?.let { SkyPill("pico ${"%02d".format(it)}:00") }
         }
+
+        // Hour-by-hour pixels drawn straight on the sky.
+        val hourly = day?.hourlyMs ?: List(24) { 0L }
+        val max = (hourly.maxOrNull() ?: 0L).coerceAtLeast(1L)
+        val peak = day?.peakHour
         Spacer(modifier = Modifier.height(14.dp))
+        PixelColumns(
+            values = hourly.map { it.toFloat() / max },
+            height = 64.dp,
+            columnGap = 2.dp,
+            trackColor = Color.White.copy(alpha = 0.16f)
+        ) { i -> if (i == peak) Color(0xFFFFE08A) else Color.White.copy(alpha = 0.92f) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("00", "06", "12", "18", "23").forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, shadow = SkyHeadlineShadow),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroStat("Desbloqueos", day?.unlocks?.toString() ?: "—", Modifier.weight(1f))
-            HeroStat("Aperturas", day?.launches?.toString() ?: "—", Modifier.weight(1f))
-            HeroStat(
+            SkyChip("Desbloqueos", day?.unlocks?.toString() ?: "—", Modifier.weight(1f))
+            SkyChip("Aperturas", day?.launches?.toString() ?: "—", Modifier.weight(1f))
+            SkyChip(
                 "vs día anterior",
                 if (day != null && previous != null && previous.totalMs > 0) {
                     val d = day.totalMs - previous.totalMs
@@ -310,190 +360,119 @@ private fun UsageHero(day: UsageDay?, average: Long, previous: UsageDay?, isToda
 }
 
 @Composable
-private fun HeroStat(label: String, value: String, modifier: Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold), color = PaperWhite, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = PaperWhite.copy(alpha = 0.65f), maxLines = 1)
-    }
-}
-
-@Composable
-private fun HourlyChart(hourly: List<Long>) {
-    val max = (hourly.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    val peak = hourly.withIndex().maxByOrNull { it.value }?.index
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(PaperSubtle)
-            .padding(14.dp)
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp)
-        ) {
-            val slot = size.width / 24f
-            val barW = slot * 0.62f
-            hourly.forEachIndexed { h, ms ->
-                val frac = ms.toFloat() / max
-                val barH = (size.height * frac).coerceAtLeast(if (ms > 0) 3f else 1.5f)
-                drawRoundRect(
-                    color = when {
-                        h == peak && ms > 0 -> BrandVermilion
-                        ms > 0 -> InkPrimary.copy(alpha = 0.75f)
-                        else -> Hairline
-                    },
-                    topLeft = Offset(h * slot + (slot - barW) / 2f, size.height - barH),
-                    size = Size(barW, barH),
-                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("00", "06", "12", "18", "23").forEach {
-                Text(it, style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont), color = InkMuted)
-            }
-        }
-        if (peak != null && hourly[peak] > 0) {
-            Text(
-                text = "Hora pico: ${"%02d".format(peak)}:00 (${UsageTracker.formatMs(hourly[peak])})",
-                style = MaterialTheme.typography.labelMedium,
-                color = InkSecondary,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun WeekChart(days: List<LocalDate>, recent: List<UsageDay>, selected: LocalDate, onSelect: (LocalDate) -> Unit) {
     val values = days.map { d -> recent.find { it.dateKey == d.toString() }?.totalMs ?: 0L }
     val max = (values.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(PaperSubtle)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.Bottom
-    ) {
-        days.forEachIndexed { i, date ->
-            val v = values[i]
-            val isSel = date == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelect(date) }
-                    .padding(vertical = 4.dp)
-            ) {
+    val selectedIndex = days.indexOf(selected).takeIf { it >= 0 }
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            values.forEachIndexed { i, v ->
                 Text(
-                    text = if (v > 0) UsageTracker.formatMs(v).substringBefore(' ') else "",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 10.sp),
-                    color = if (isSel) InkPrimary else InkMuted,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .width(18.dp)
-                        .height((90 * v.toFloat() / max).dp.coerceAtLeast(3.dp))
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (isSel) BrandVermilion else InkPrimary.copy(alpha = 0.25f))
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale("es", "AR")).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSel) InkPrimary else InkMuted
+                    text = if (v > 0) UsageTracker.formatMs(v).replace(" ", "") else "",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 9.sp),
+                    color = if (i == selectedIndex) InkPrimary else InkMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        PixelColumns(
+            values = values.map { it.toFloat() / max },
+            height = 92.dp,
+            columnGap = 10.dp,
+            trackColor = PaperHover
+        ) { i -> if (i == selectedIndex) BrandVermilion else InkPrimary }
+        Spacer(modifier = Modifier.height(4.dp))
+        PixelColumnLabels(
+            labels = days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale("es", "AR")).uppercase() },
+            selectedIndex = selectedIndex,
+            onSelect = { onSelect(days[it]) }
+        )
     }
 }
 
 @Composable
 private fun CategoryBreakdown(categories: List<Pair<String, Long>>, totalMs: Long) {
     val total = totalMs.coerceAtLeast(1L)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(PaperSubtle)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 40 pixels split by category share.
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(12.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(14.dp)
         ) {
-            categories.forEachIndexed { i, (_, ms) ->
-                val w = ms.toFloat() / total
-                if (w > 0.005f) {
-                    Box(
-                        modifier = Modifier
-                            .weight(w)
-                            .fillMaxSize()
-                            .background(CategoryColors[i % CategoryColors.size])
-                    )
-                }
+            val cells = 40
+            val gap = 2.dp.toPx()
+            val cell = (size.width - gap * (cells - 1)) / cells
+            val bounds = categories.runningFold(0L) { acc, it -> acc + it.second }.map { it.toFloat() / total * cells }
+            for (c in 0 until cells) {
+                val idx = bounds.indexOfLast { it <= c + 0.5f }.coerceIn(0, categories.lastIndex)
+                drawRect(
+                    color = CategoryColors[idx % CategoryColors.size],
+                    topLeft = Offset(c * (cell + gap), 0f),
+                    size = Size(cell, size.height)
+                )
             }
         }
+        Spacer(modifier = Modifier.height(2.dp))
         categories.take(8).forEachIndexed { i, (cat, ms) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .clip(CircleShape)
                         .background(CategoryColors[i % CategoryColors.size])
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(cat, style = MaterialTheme.typography.bodyMedium, color = InkPrimary, modifier = Modifier.weight(1f))
                 Text(
-                    "${UsageTracker.formatMs(ms)} · ${(ms * 100 / total)}%",
+                    UsageTracker.formatMs(ms),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
+                    color = InkPrimary
+                )
+                Text(
+                    "${(ms * 100 / total)}%".padStart(5),
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
-                    color = InkSecondary
+                    color = InkMuted
                 )
             }
         }
     }
 }
 
+private class UsageRowModel(
+    val app: AppUsageEntry,
+    val time: String,
+    val subtitle: String,
+    val share: Float,
+    val isProtected: Boolean,
+    val canProtect: Boolean
+)
+
+private val RowTagShape = RoundedCornerShape(50)
+private val ProtectedTagBg = StatusLiveGreen.copy(alpha = 0.1f)
+private val ProtectTagBg = BrandVermilion.copy(alpha = 0.08f)
+
 @Composable
 private fun AppUsageRow(
-    app: AppUsageEntry,
-    totalMs: Long,
-    isProtected: Boolean,
-    canProtect: Boolean,
+    row: UsageRowModel,
     onProtect: () -> Unit,
     onOpenProtected: () -> Unit
 ) {
-    val share = app.foregroundMs.toFloat() / totalMs.coerceAtLeast(1L)
+    val barColor = if (row.isProtected) StatusLiveGreen else InkPrimary
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(PaperWhite)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIcon(packageName = app.packageName, appName = app.appName, size = 38.dp)
+        AppIcon(packageName = row.app.packageName, appName = row.app.appName, size = 38.dp)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    app.appName,
+                    row.app.appName,
                     style = MaterialTheme.typography.titleSmall,
                     color = InkPrimary,
                     maxLines = 1,
@@ -502,44 +481,44 @@ private fun AppUsageRow(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    UsageTracker.formatMs(app.foregroundMs),
+                    row.time,
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                     color = InkPrimary
                 )
             }
             Text(
-                "${app.category} · ${app.launches} ${if (app.launches == 1) "apertura" else "aperturas"} · ${(share * 100).roundToInt()}%",
+                row.subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = InkMuted,
                 maxLines = 1
             )
             Spacer(modifier = Modifier.height(4.dp))
-            CleanProgressTrack(
-                progress = share,
-                color = if (isProtected) StatusLiveGreen else InkPrimary,
+            // Pixel share bar: plain drawing, no animation state.
+            PixelProgress(
+                fraction = row.share,
+                color = barColor,
                 trackColor = PaperHover,
-                height = 3.dp
+                segments = 20,
+                height = 5.dp
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
         when {
-            isProtected -> Text(
+            row.isProtected -> Text(
                 "PROTEGIDA",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = StatusLiveGreen,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(StatusLiveGreen.copy(alpha = 0.1f))
+                    .background(ProtectedTagBg, RowTagShape)
                     .clickable(onClick = onOpenProtected)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
-            canProtect -> Text(
+            row.canProtect -> Text(
                 "Proteger",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = BrandVermilion,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(BrandVermilion.copy(alpha = 0.08f))
+                    .background(ProtectTagBg, RowTagShape)
                     .clickable(onClick = onProtect)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             )

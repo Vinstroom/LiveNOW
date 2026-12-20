@@ -41,9 +41,12 @@ object MealAnalyzer {
             var result = runCatching { askMistral(apiKey, model, config.mascotName, text, type, targets, eatenToday) }
                 .getOrElse { AiResult.Failed("sin conexión (${it.localizedMessage ?: "verificá internet"})") }
             // Wrong model ID in Ajustes → retry once with the default one.
-            if (result is AiResult.InvalidModel && model != MistralModels.DEFAULT) {
-                result = runCatching { askMistral(apiKey, MistralModels.DEFAULT, config.mascotName, text, type, targets, eatenToday) }
+            var retry = MistralModels.retryAfterInvalid(model)
+            while (result is AiResult.InvalidModel && retry != null) {
+                val next = retry
+                result = runCatching { askMistral(apiKey, next, config.mascotName, text, type, targets, eatenToday) }
                     .getOrElse { AiResult.Failed("sin conexión (${it.localizedMessage ?: "verificá internet"})") }
+                retry = MistralModels.retryAfterInvalid(next)
             }
             when (result) {
                 is AiResult.Ok -> {
@@ -94,7 +97,7 @@ object MealAnalyzer {
             appendLine("Respondé SOLO con JSON válido, sin texto extra ni markdown, con este formato exacto:")
             appendLine("{\"items\":[{\"name\":\"Huevo frito\",\"quantity\":3,\"unit\":\"u.\",\"grams\":150,\"kcal\":294,\"protein_g\":20.4,\"carbs_g\":1.2,\"fat_g\":22.5,\"sugar_g\":0.6,\"fiber_g\":0}],\"comment\":\"...\"}")
             appendLine("Los valores numéricos son el TOTAL de ese ítem (no por 100 g). 'unit' puede ser u., g, ml, vaso, taza, cda, cdita, plato, porción.")
-            appendLine("En 'comment' (máx 2 oraciones) compará esta comida con lo que le corresponde según su perfil físico y lo que ya comió hoy: si le faltó proteína, si se pasó de azúcar o calorías, y un consejo concreto.")
+            appendLine("En 'comment' (máx 2 oraciones cortas, unas 40 palabras, sin cortar la frase) compará esta comida con lo que le corresponde según su perfil físico y lo que ya comió hoy: si le faltó proteína, si se pasó de azúcar o calorías, y un consejo concreto.")
             appendLine()
             appendLine("Perfil físico (balanza): ${targets.profileLabel}. Objetivo: ${targets.goal.label}.")
             appendLine("Metabolismo basal ${targets.bmr.roundToInt()} kcal${if (targets.bmrFromScale) " (medido por la balanza)" else ""}, gasto diario ~${targets.tdee.roundToInt()} kcal.")
@@ -109,7 +112,7 @@ object MealAnalyzer {
             .put("model", modelId)
             .put("messages", messages)
             .put("temperature", 0.2)
-            .put("max_tokens", 900)
+            .put("max_tokens", 1500)
 
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -135,8 +138,9 @@ object MealAnalyzer {
                 }
             }
             val raw = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val content = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
-                .getJSONObject("message").getString("content")
+            val content = MistralModels.extractContent(
+                JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+            )
             parseDraft(content)?.let { AiResult.Ok(it) } ?: AiResult.Failed("respuesta ilegible")
         } finally {
             conn.disconnect()

@@ -38,14 +38,55 @@ sealed interface MistralResult {
 
 /** Valid Mistral chat model IDs; old/unknown IDs fall back to [DEFAULT]. */
 object MistralModels {
-    const val DEFAULT = "mistral-small-latest"
-    val PRESETS = listOf("mistral-small-latest", "mistral-medium-latest", "mistral-large-latest")
+    /** Mistral 5 Flash: Mistral's current answer to DeepSeek (fast, cheap). */
+    const val DEFAULT = "mistral-5-flash"
+    /** Used automatically if the account/region doesn't have [DEFAULT] (HTTP 400 invalid model). */
+    const val FALLBACK = "mistral-small-latest"
+    val PRESETS = listOf("mistral-5-flash", "mistral-small-latest", "mistral-large-latest")
 
     /** The old default ("deepseek-v4.1-flash-1017") never existed on Mistral → HTTP 400. */
     fun resolve(modelId: String): String {
         val id = modelId.trim()
         return if (id.isBlank() || id.startsWith("deepseek", ignoreCase = true)) DEFAULT else id
     }
+
+    /** The other model to try after an "invalid model" error, or null if none is left. */
+    fun retryAfterInvalid(modelId: String): String? = when (modelId) {
+        FALLBACK -> null
+        DEFAULT -> FALLBACK
+        else -> DEFAULT
+    }
+
+    /** Message text; reasoning models may send content as a list of typed chunks. */
+    fun extractContent(message: JSONObject): String {
+        val raw = message.opt("content")
+        if (raw is JSONArray) {
+            return buildString {
+                for (i in 0 until raw.length()) {
+                    val part = raw.optJSONObject(i) ?: continue
+                    if (part.optString("type") == "text") append(part.optString("text"))
+                }
+            }.trim()
+        }
+        return (raw as? String).orEmpty().trim()
+    }
+
+    /**
+     * If the model was cut by max_tokens, drop the half sentence at the end so Meek never
+     * stops mid-word.
+     */
+    fun finishSentences(text: String, finishReason: String?): String {
+        val clean = text.trim()
+        if (finishReason != "length") return clean
+        val end = clean.indexOfLast { it == '.' || it == '!' || it == '?' || it == '…' }
+        return if (end >= clean.length / 3) clean.substring(0, end + 1) else clean.trimEnd(',', ';', ' ') + "…"
+    }
+
+    /** Appended to every Meek prompt so answers fit in the speech bubble. */
+    const val BREVITY_RULE =
+        "Respondé SIEMPRE completo y breve: máximo 3 oraciones cortas (unas 55 palabras), sin listas ni markdown, " +
+            "y terminá cada idea; nunca dejes una frase a medias."
+
 
     /** Mistral answers 400 "Invalid model" for unknown IDs. */
     fun isInvalidModelError(code: Int, body: String): Boolean =
@@ -171,6 +212,7 @@ object MistralCoachClient {
                 appendLine("Hablás en español rioplatense/latam natural, conciso, honesto y con onda (sin humo ni frases cliché largas).")
                 appendLine("Tu objetivo es ayudar al usuario a bajar el uso impulsivo del celular, cumplir sus tareas diarias y mejorar su composición corporal (peso y masa muscular).")
                 appendLine("Siempre empezá tu respuesta con UNA etiqueta de ánimo: [PROUD], [HAPPY], [CHEERING], [STRICT] o [THINKING].")
+                appendLine(MistralModels.BREVITY_RULE)
                 appendLine("Datos actuales del usuario:")
                 append(buildTelemetryContext(snapshot))
             }
@@ -191,7 +233,8 @@ object MistralCoachClient {
                 .put("model", modelId)
                 .put("messages", messagesJson)
                 .put("temperature", 0.7)
-                .put("max_tokens", 240)
+                // Room to finish the sentence; the prompt keeps it short and finishSentences trims overruns.
+                .put("max_tokens", 420)
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(body.toString())
@@ -208,24 +251,24 @@ object MistralCoachClient {
                         .ifBlank { JSONObject(rawResponse).optJSONObject("error")?.optString("message").orEmpty() }
                 }.getOrDefault("")
                 // Wrong model ID saved in Ajustes → retry once with the default model.
-                if (MistralModels.isInvalidModelError(code, rawResponse) && modelId != MistralModels.DEFAULT) {
-                    return@withContext callMistral(apiKey, MistralModels.DEFAULT, mascotName, history, userMessage, snapshot)
+                val retry = MistralModels.retryAfterInvalid(modelId)
+                if (MistralModels.isInvalidModelError(code, rawResponse) && retry != null) {
+                    return@withContext callMistral(apiKey, retry, mascotName, history, userMessage, snapshot)
                 }
                 val friendly = when (code) {
                     401 -> "API key de Mistral inválida (401). Revisala en Seguridad y acceso."
-                    400, 404 -> "Modelo '$modelId' inválido en Mistral ($code). Elegí mistral-small-latest en Ajustes."
+                    400, 404 -> "Modelo '$modelId' inválido en Mistral ($code). Elegí mistral-5-flash en Ajustes."
                     429 -> "Límite de requests alcanzado en Mistral (429). Reintentá en unos segundos."
                     else -> "Error Mistral ($code): ${errDetail.ifBlank { rawResponse.take(120) }}"
                 }
                 return@withContext MistralResult.Error(friendly)
             }
 
-            val json = JSONObject(rawResponse)
-            val content = json.getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
-                .trim()
+            val choice = JSONObject(rawResponse).getJSONArray("choices").getJSONObject(0)
+            val content = MistralModels.finishSentences(
+                MistralModels.extractContent(choice.getJSONObject("message")),
+                choice.optString("finish_reason")
+            )
 
             val (mood, cleaned) = parseMoodPrefix(content)
             MistralResult.Success(

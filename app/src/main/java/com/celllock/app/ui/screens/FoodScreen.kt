@@ -56,7 +56,16 @@ import com.celllock.app.domain.model.NutritionFacts
 import com.celllock.app.domain.model.NutritionRules
 import com.celllock.app.domain.model.NutritionTargets
 import com.celllock.app.food.MealReminder
+import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.components.MascotSpeechBubble
+import com.celllock.app.ui.components.PixelColumnLabels
+import com.celllock.app.ui.components.PixelColumns
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyHeadlineShadow
+import com.celllock.app.ui.components.SkyPill
 import com.celllock.app.ui.components.QuietSectionLabel
 import com.celllock.app.ui.theme.BrandVermilion
 import com.celllock.app.ui.theme.Hairline
@@ -173,7 +182,7 @@ fun FoodScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(BrandVermilion)
+                    .background(Color(0xFF1E3A2E))
                     .clickable {
                         val type = if (isToday) MealType.forHour(LocalTime.now().hour)
                         else MealType.entries.firstOrNull { it !in loggedTypes } ?: MealType.SNACK
@@ -182,7 +191,15 @@ fun FoodScreen(
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Mic, contentDescription = null, tint = PaperWhite, modifier = Modifier.size(28.dp))
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF9FE0B5)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color(0xFF1E3A2E), modifier = Modifier.size(26.dp))
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -221,7 +238,7 @@ fun FoodScreen(
 
         targets?.let { t ->
             item {
-                QuietSectionLabel("Calorías · últimos 7 días")
+                PixelSectionTitle("Calorías · 7 días")
                 WeekKcalChart(today = today, week = week, target = t.kcal, selected = selected, onSelect = { selected = it })
             }
         }
@@ -257,93 +274,111 @@ private data class CaptureRequest(val type: MealType, val autoListen: Boolean)
 
 @Composable
 private fun NutritionDayCard(day: NutritionFacts, targets: NutritionTargets, onOpenScale: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(InkPrimary)
-            .padding(18.dp)
-    ) {
+    val left = (targets.kcal - day.kcal).roundToInt()
+    PixelSkyCard(horizon = 0.62f) {
+        Text(
+            "CALORÍAS · HOY",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, shadow = SkyHeadlineShadow
+            ),
+            color = PaperWhite
+        )
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                day.kcal.roundToInt().toString(),
-                style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, fontSize = 42.sp),
-                color = PaperWhite
-            )
+            SkyHeadline(day.kcal.roundToInt().toString(), fontSize = 44)
             Text(
                 " / ${targets.kcal.roundToInt()} kcal",
-                style = MaterialTheme.typography.titleMedium,
-                color = PaperWhite.copy(alpha = 0.7f),
-                modifier = Modifier.padding(bottom = 6.dp)
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, shadow = SkyHeadlineShadow),
+                color = PaperWhite,
+                modifier = Modifier.padding(bottom = 7.dp)
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SkyPill(
+                if (left >= 0) "faltan $left kcal" else "te pasaste ${-left} kcal",
+                color = if (left < -150) Color(0xFFFFC2B8) else PaperWhite
+            )
+            SkyPill(targets.goal.label.lowercase())
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        PixelProgress(
+            fraction = (day.kcal / targets.kcal).toFloat(),
+            color = PaperWhite,
+            trackColor = Color.White.copy(alpha = 0.22f),
+            overColor = Color(0xFFFFC2B8),
+            segments = 30,
+            height = 10.dp
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MacroChip("Proteína", day.protein, targets.protein, false, Modifier.weight(1f))
+            MacroChip("Carbos", day.carbs, targets.carbs, false, Modifier.weight(1f))
+            MacroChip("Grasas", day.fat, targets.fat, false, Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(8.dp))
-        MacroBar("Calorías", day.kcal, targets.kcal, "kcal", isLimit = false, dark = true)
-        Spacer(modifier = Modifier.height(10.dp))
-        MacroBar("Proteína", day.protein, targets.protein, "g", isLimit = false, dark = true)
-        MacroBar("Carbohidratos", day.carbs, targets.carbs, "g", isLimit = false, dark = true)
-        MacroBar("Grasas", day.fat, targets.fat, "g", isLimit = false, dark = true)
-        MacroBar("Azúcar (máx)", day.sugar, targets.sugarMax, "g", isLimit = true, dark = true)
-        MacroBar("Fibra", day.fiber, targets.fiber, "g", isLimit = false, dark = true)
-        Spacer(modifier = Modifier.height(12.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .clickable(onClick = onOpenScale)
-                .padding(10.dp)
-        ) {
-            Text(
-                "Perfil de la balanza: ${targets.profileLabel}",
-                style = MaterialTheme.typography.labelMedium,
-                color = PaperWhite
-            )
-            Text(
-                "Basal ${targets.bmr.roundToInt()} kcal${if (targets.bmrFromScale) " (balanza)" else ""} · " +
-                    "Gasto ~${targets.tdee.roundToInt()} kcal · Objetivo: ${targets.goal.label}",
-                style = MaterialTheme.typography.labelSmall,
-                color = PaperWhite.copy(alpha = 0.7f)
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MacroChip("Azúcar máx", day.sugar, targets.sugarMax, true, Modifier.weight(1f))
+            MacroChip("Fibra", day.fiber, targets.fiber, false, Modifier.weight(1f))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xEBFFFFFF))
+                    .clickable(onClick = onOpenScale)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    "${targets.bmr.roundToInt()}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
+                    color = InkPrimary,
+                    maxLines = 1
+                )
+                Text("Basal kcal ›", style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1)
+            }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            "Balanza: ${targets.profileLabel}",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, shadow = SkyHeadlineShadow),
+            color = PaperWhite,
+            modifier = Modifier.clickable(onClick = onOpenScale)
+        )
     }
 }
 
 @Composable
-private fun MacroBar(label: String, value: Double, target: Double, unit: String, isLimit: Boolean, dark: Boolean) {
+private fun MacroChip(label: String, value: Double, target: Double, isLimit: Boolean, modifier: Modifier) {
     val frac = if (target > 0) (value / target).toFloat() else 0f
     val color = when {
         isLimit && frac > 1f -> StatusErrorRed
-        isLimit -> Color(0xFF9FE0B5)
-        frac > 1.15f -> Color(0xFFFFB36B)
-        frac >= 0.85f -> Color(0xFF6BE6A8)
-        else -> if (dark) PaperWhite else InkPrimary
+        isLimit -> StatusLiveGreen
+        frac > 1.15f -> StatusWarnAmber
+        frac >= 0.85f -> StatusLiveGreen
+        else -> InkPrimary
     }
-    Column(modifier = Modifier.padding(vertical = 3.dp)) {
-        Row {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = if (dark) PaperWhite.copy(alpha = 0.8f) else InkSecondary, modifier = Modifier.weight(1f))
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xEBFFFFFF))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                "${value.roundToInt()} / ${target.roundToInt()} $unit",
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
-                color = if (dark) PaperWhite else InkPrimary
+                value.roundToInt().toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
+                color = if (isLimit && frac > 1f) StatusErrorRed else InkPrimary,
+                maxLines = 1
+            )
+            Text(
+                "/${target.roundToInt()}g",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkMuted,
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = 2.dp)
             )
         }
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (dark) Color.White.copy(alpha = 0.15f) else PaperHover)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(frac.coerceIn(0f, 1f))
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(color)
-            )
-        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1)
+        Spacer(modifier = Modifier.height(4.dp))
+        PixelProgress(fraction = frac, color = color, trackColor = PaperHover, segments = 10, height = 4.dp)
     }
 }
 
@@ -360,31 +395,37 @@ private fun MealCard(
 ) {
     val totals = NutritionFacts.sum(meals.map { it.totals })
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val level = target?.let { NutritionRules.level(totals.kcal, it.kcal, 0.25) }
+    val barColor = when {
+        meals.isEmpty() -> InkMuted
+        level == IntakeLevel.HIGH -> StatusWarnAmber
+        level == IntakeLevel.OK -> StatusLiveGreen
+        else -> InkPrimary
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .background(PaperWhite)
+            .clip(RoundedCornerShape(20.dp))
+            .background(PaperSubtle)
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(type.emoji, fontSize = 24.sp)
-            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PaperWhite),
+                contentAlignment = Alignment.Center
+            ) { Text(type.emoji, fontSize = 20.sp) }
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(type.label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = InkPrimary)
                 if (target != null) {
-                    val level = NutritionRules.level(totals.kcal, target.kcal, 0.25)
                     Text(
-                        text = if (meals.isEmpty()) "Ideal ~${target.kcal.roundToInt()} kcal · ${target.protein.roundToInt()} g proteína"
-                        else "${totals.kcal.roundToInt()} / ~${target.kcal.roundToInt()} kcal · P ${totals.protein.roundToInt()} g · C ${totals.carbs.roundToInt()} g · G ${totals.fat.roundToInt()} g",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                        color = when {
-                            meals.isEmpty() -> InkMuted
-                            level == IntakeLevel.HIGH -> StatusWarnAmber
-                            level == IntakeLevel.OK -> StatusLiveGreen
-                            else -> InkSecondary
-                        }
+                        text = if (meals.isEmpty()) "ideal ~${target.kcal.roundToInt()} kcal"
+                        else "${totals.kcal.roundToInt()} / ${target.kcal.roundToInt()} kcal",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
+                        color = if (meals.isEmpty()) InkMuted else barColor
                     )
                 }
             }
@@ -392,66 +433,96 @@ private fun MealCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(PaperSubtle)
+                    .background(InkPrimary)
                     .clickable(onClick = onAdd),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Mic, contentDescription = "Contarle a Meek", tint = BrandVermilion, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Mic, contentDescription = "Contarle a Meek", tint = PaperWhite, modifier = Modifier.size(20.dp))
+            }
+        }
+
+        if (target != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            PixelProgress(
+                fraction = (totals.kcal / target.kcal).toFloat(),
+                color = barColor,
+                trackColor = Hairline,
+                overColor = StatusWarnAmber,
+                segments = 24,
+                height = 6.dp
+            )
+            if (meals.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "P ${totals.protein.roundToInt()}/${target.protein.roundToInt()}g · C ${totals.carbs.roundToInt()}g · " +
+                        "G ${totals.fat.roundToInt()}g · Az ${totals.sugar.roundToInt()}g",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                    color = InkSecondary
+                )
             }
         }
 
         meals.forEach { meal ->
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PaperSubtle)
-                    .padding(10.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${timeFormat.format(Date(meal.loggedAtMillis))}${if (meal.aiParsed) " · IA" else ""}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        Icons.Outlined.Delete,
-                        contentDescription = "Borrar",
-                        tint = InkMuted,
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${timeFormat.format(Date(meal.loggedAtMillis))}${if (meal.aiParsed) " · IA" else ""}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                    color = InkMuted,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "Borrar",
+                    tint = InkMuted,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable { onDeleteMeal(meal) }
+                )
+            }
+            meal.items.forEach { item ->
+                Row(modifier = Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clickable { onDeleteMeal(meal) }
+                            .size(5.dp)
+                            .background(if (item.recognized) InkPrimary else InkMuted)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "${item.quantityLabel} ${item.name}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.recognized) InkPrimary else InkMuted,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (item.recognized) "${item.facts.kcal.roundToInt()}" else "?",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont),
+                        color = InkSecondary
                     )
                 }
-                meal.items.forEach { item ->
-                    Row(modifier = Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "${item.quantityLabel}  ${item.name}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (item.recognized) InkPrimary else InkMuted,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            if (item.recognized) "${item.facts.kcal.roundToInt()} kcal" else "?",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
-                            color = InkSecondary
-                        )
-                    }
-                }
-                if (meal.comment.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Meek: ${meal.comment}", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+            }
+            if (meal.comment.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row {
+                    CellLockMascot(mood = MascotMood.HAPPY, size = 22.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(meal.comment, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                 }
             }
         }
 
         if (reminder != null) {
             Spacer(modifier = Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PaperWhite)
+                    .padding(start = 12.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     "⏰ Recordatorio",
                     style = MaterialTheme.typography.labelLarge,
@@ -491,66 +562,46 @@ private fun WeekKcalChart(
     onSelect: (LocalDate) -> Unit
 ) {
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val max = maxOf(target * 1.2, week.values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(PaperSubtle)
-            .padding(horizontal = 10.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            days.forEach { date ->
-                val kcal = week[date.toString()] ?: 0.0
-                val isSel = date == selected
-                val level = NutritionRules.level(kcal, target, 0.12)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(date) }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Text(
-                        if (kcal > 0) kcal.roundToInt().toString() else "",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 9.sp),
-                        color = if (isSel) InkPrimary else InkMuted,
-                        maxLines = 1
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(18.dp)
-                            .height((100 * kcal / max).toFloat().coerceAtLeast(3f).dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                when {
-                                    kcal <= 0 -> Hairline
-                                    level == IntakeLevel.OK -> StatusLiveGreen
-                                    level == IntakeLevel.HIGH -> StatusWarnAmber
-                                    else -> InkPrimary.copy(alpha = if (isSel) 0.9f else 0.35f)
-                                }
-                            )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        date.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale("es", "AR")).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSel) InkPrimary else InkMuted
-                    )
-                }
+    val values = days.map { week[it.toString()] ?: 0.0 }
+    val max = maxOf(target * 1.25, values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    val selectedIndex = days.indexOf(selected).takeIf { it >= 0 }
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            values.forEachIndexed { i, v ->
+                Text(
+                    if (v > 0) v.roundToInt().toString() else "",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 9.sp),
+                    color = if (i == selectedIndex) InkPrimary else InkMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        PixelColumns(
+            values = values.map { (it / max).toFloat() },
+            height = 92.dp,
+            columnGap = 10.dp,
+            trackColor = PaperHover
+        ) { i ->
+            when (NutritionRules.level(values[i], target, 0.12)) {
+                IntakeLevel.OK -> StatusLiveGreen
+                IntakeLevel.HIGH -> StatusWarnAmber
+                IntakeLevel.LOW -> if (i == selectedIndex) InkPrimary else InkPrimary.copy(alpha = 0.45f)
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        PixelColumnLabels(
+            labels = days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale("es", "AR")).uppercase() },
+            selectedIndex = selectedIndex,
+            onSelect = { onSelect(days[it]) }
+        )
         Text(
-            "Verde = cerca de tu objetivo (${target.roundToInt()} kcal) · Ámbar = te pasaste",
-            style = MaterialTheme.typography.labelSmall,
+            "■ verde = cerca de ${target.roundToInt()} kcal  ■ ámbar = te pasaste",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
             color = InkMuted,
-            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
+            modifier = Modifier.padding(top = 8.dp)
         )
     }
 }

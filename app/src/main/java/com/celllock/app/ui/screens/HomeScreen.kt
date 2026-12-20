@@ -33,6 +33,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.MonitorWeight
+import com.celllock.app.ui.components.PixelColumns
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.SkyChip
+import com.celllock.app.ui.theme.Hairline
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.domain.model.ActiveSessionState
 import com.celllock.app.domain.model.DailyTask
@@ -110,6 +117,12 @@ fun HomeScreen(
     val mealsToday by mealsFlow.collectAsState(initial = emptyList())
     val targetsFlow = remember(container) { container.foodManager.observeTargets() }
     val nutritionTargets by targetsFlow.collectAsState(initial = null)
+    val usageRecentFlow = remember(container) { container.usageTracker.observeRecentDays(8) }
+    val usageRecent by usageRecentFlow.collectAsState(initial = emptyList())
+    val badgesFlow = remember(container) { container.badgeManager.observeStatuses() }
+    val badgeStatuses by badgesFlow.collectAsState(initial = emptyList())
+    val focusStatsFlow = remember(container) { container.focusModeManager.observeStats() }
+    val focusStats by focusStatsFlow.collectAsState(initial = com.celllock.app.domain.model.FocusStats())
     val activeApps = uiState.lockedApps.filter { it.isEnabled }
     var confettiBurstKey by remember { mutableIntStateOf(0) }
 
@@ -229,11 +242,12 @@ fun HomeScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        CleanProgressTrack(
-                            progress = uiState.xpProgressFraction,
+                        PixelProgress(
+                            fraction = uiState.xpProgressFraction,
                             color = PaperWhite,
                             trackColor = Color(0x4DFFFFFF),
-                            height = 6.dp
+                            segments = 30,
+                            height = 8.dp
                         )
 
                         Spacer(modifier = Modifier.height(34.dp))
@@ -255,47 +269,61 @@ fun HomeScreen(
                 }
             }
 
-            // Focus Mode + rank shortcuts
+            // Shortcut grid: same card language as Alimentación (subtle card, white icon tile, pixel bar)
             item {
                 Spacer(modifier = Modifier.height(12.dp))
+                val focusBadge = badgeStatuses.find { it.category == com.celllock.app.domain.model.BadgeCategory.FOCUS }
+                val overall = com.celllock.app.domain.model.BadgeRules.overallLevel(badgeStatuses)
+                val overallTier = com.celllock.app.domain.model.BadgeTier.forLevel(overall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val kcal = mealsToday.sumOf { it.totals.kcal }
+                    val kcalTarget = nutritionTargets?.kcal
                     HomeShortcutTile(
-                        title = "Focus Mode",
-                        subtitle = "15–60 min sin celular",
-                        icon = com.celllock.app.domain.model.BadgeCategory.FOCUS.icon,
-                        dark = true,
-                        onClick = onNavigateToFocus,
+                        title = "Alimentación",
+                        value = "${kcal.toInt()} kcal",
+                        caption = kcalTarget?.let { "de ${it.toInt()}" } ?: "Contale a Meek",
+                        icon = androidx.compose.material.icons.Icons.Rounded.Restaurant,
+                        accent = BrandVermilion,
+                        progress = kcalTarget?.let { (kcal / it).toFloat() } ?: 0f,
+                        overColor = StatusWarnAmber,
+                        onClick = onNavigateToFood,
                         modifier = Modifier.weight(1f)
                     )
+                    val usageMs = usageToday?.totalMs ?: 0L
+                    val pastUsage = usageRecent.filter { it.dateKey != todayKey && it.totalMs > 0 }
+                    val avgUsage = if (pastUsage.isNotEmpty()) pastUsage.sumOf { it.totalMs } / pastUsage.size else 0L
                     HomeShortcutTile(
-                        title = "Logros",
-                        subtitle = "Insignias y rangos",
-                        icon = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
-                        dark = false,
-                        onClick = onNavigateToAchievements,
+                        title = "Uso del teléfono",
+                        value = if (usageMs > 0) com.celllock.app.usage.UsageTracker.formatMs(usageMs) else "—",
+                        caption = if (avgUsage > 0) "prom ${com.celllock.app.usage.UsageTracker.formatMs(avgUsage)}" else "${usageToday?.unlocks ?: 0} desbloq.",
+                        icon = androidx.compose.material.icons.Icons.Rounded.QueryStats,
+                        accent = Color(0xFF3552B8),
+                        progress = if (avgUsage > 0) usageMs.toFloat() / avgUsage else 0f,
+                        overColor = StatusErrorRed,
+                        onClick = onNavigateToUsage,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val kcal = mealsToday.sumOf { it.totals.kcal }.toInt()
-                    val kcalTarget = nutritionTargets?.kcal?.toInt()
                     HomeShortcutTile(
-                        title = "Alimentación",
-                        subtitle = if (kcalTarget != null) "$kcal / $kcalTarget kcal" else "Contale a Meek qué comiste",
-                        icon = androidx.compose.material.icons.Icons.Rounded.Restaurant,
-                        dark = false,
-                        onClick = onNavigateToFood,
+                        title = "Focus Mode",
+                        value = "${focusStats.completedMinutes} min",
+                        caption = focusBadge?.nextTier?.let { "→ ${it.displayName}" } ?: "15–60 min sin celular",
+                        icon = com.celllock.app.domain.model.BadgeCategory.FOCUS.icon,
+                        accent = Color(0xFF1E7A4C),
+                        progress = focusBadge?.progressToNext ?: 0f,
+                        onClick = onNavigateToFocus,
                         modifier = Modifier.weight(1f)
                     )
                     HomeShortcutTile(
-                        title = "Uso del teléfono",
-                        subtitle = usageToday?.let {
-                            "${com.celllock.app.usage.UsageTracker.formatMs(it.totalMs)} · ${it.unlocks} desbloq."
-                        } ?: "Todas tus apps",
-                        icon = androidx.compose.material.icons.Icons.Rounded.QueryStats,
-                        dark = false,
-                        onClick = onNavigateToUsage,
+                        title = "Logros",
+                        value = overallTier?.displayName ?: "Sin rango",
+                        caption = "$overall / 10",
+                        icon = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
+                        accent = overallTier?.let { Color(it.darkColor) } ?: StatusWarnAmber,
+                        progress = overall / 10f,
+                        onClick = onNavigateToAchievements,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -309,11 +337,13 @@ fun HomeScreen(
                     exit = fadeOut() + shrinkVertically()
                 ) {
                     uiState.activeSession?.let { session ->
-                        Spacer(modifier = Modifier.height(14.dp))
-                        ActiveSessionStrip(
-                            session = session,
-                            onEndSession = viewModel::endActiveSession
-                        )
+                        Column {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ActiveSessionStrip(
+                                session = session,
+                                onEndSession = viewModel::endActiveSession
+                            )
+                        }
                     }
                 }
             }
@@ -321,20 +351,19 @@ fun HomeScreen(
             // Permissions inline warning if missing
             if (!uiState.permissionStatus.allCorePermissionsGranted) {
                 item {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(StatusWarnBg)
                             .clickable(onClick = onNavigateToSettings)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
+                                .size(8.dp)
                                 .background(BrandVermilion)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -347,7 +376,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Activar →",
+                            text = "Activar ›",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = InkPrimary
                         )
@@ -355,200 +384,157 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Body & Muscle Progress Dashboard Section (OKOK Scale Integration)
+            // Body & muscle (OKOK scale)
             item {
-                QuietSectionLabel(
-                    title = "Cuerpo y masa muscular",
-                    trailing = {
-                        Text(
-                            text = if (uiState.weighedInToday) "Balanza →" else "Pesarme →",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = BrandVermilion,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onNavigateToScale)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
+                PixelSectionTitle(
+                    "Cuerpo y masa muscular",
+                    trailing = if (uiState.weighedInToday) "Balanza ›" else "Pesarme ›",
+                    trailingColor = BrandVermilion,
+                    onTrailingClick = onNavigateToScale
                 )
-                HairlineDivider()
-
                 val latest = uiState.latestWeight
-                if (latest == null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onNavigateToScale)
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Conectá tu balanza OKOK",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = "Medí tu peso, masa muscular y grasa corporal directo desde Live NOW.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
+                HomeCard(onClick = onNavigateToScale) {
+                    if (latest == null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(androidx.compose.material.icons.Icons.Rounded.MonitorWeight, BrandVermilion)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Conectá tu balanza OKOK", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = InkPrimary)
+                                Text(
+                                    "Peso, masa muscular y grasa directo en Live NOW.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        SlashTag(text = "/BLE", color = StatusLiveGreen)
-                    }
-                    HairlineDivider()
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onNavigateToScale)
-                            .padding(vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            BodyMetricColumn(
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            WhiteStatChip(
                                 label = "Peso",
-                                value = "${latest.weightKg} kg",
-                                delta = uiState.weightDeltaKg?.let {
-                                    String.format(Locale.US, "%+.1f kg", it)
-                                },
-                                deltaColor = InkSecondary,
+                                value = String.format(Locale.US, "%.1f", latest.weightKg),
+                                unit = "kg",
+                                delta = uiState.weightDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
                                 modifier = Modifier.weight(1f)
                             )
-                            BodyMetricColumn(
-                                label = "Masa muscular",
-                                value = "${latest.muscleMassKg} kg",
-                                delta = uiState.muscleDeltaKg?.let {
-                                    String.format(Locale.US, "%+.1f kg", it)
-                                } ?: "${latest.musclePercent}%",
+                            WhiteStatChip(
+                                label = "Músculo",
+                                value = String.format(Locale.US, "%.1f", latest.muscleMassKg),
+                                unit = "kg",
+                                delta = uiState.muscleDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
                                 deltaColor = StatusLiveGreen,
                                 modifier = Modifier.weight(1f)
                             )
-                            BodyMetricColumn(
+                            WhiteStatChip(
                                 label = "Grasa",
-                                value = "${latest.bodyFatPercent}%",
-                                delta = "IMC ${latest.bmi}",
-                                deltaColor = InkMuted,
-                                modifier = Modifier.weight(0.85f)
+                                value = String.format(Locale.US, "%.1f", latest.bodyFatPercent),
+                                unit = "%",
+                                delta = "IMC " + String.format(Locale.US, "%.1f", latest.bmi),
+                                modifier = Modifier.weight(1f)
                             )
                         }
-
-                        if (uiState.weightRecords.size >= 2) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            CleanTrendChart(
-                                values = uiState.weightRecords.take(14).reversed().map { it.muscleMassKg },
-                                lineColor = StatusLiveGreen,
-                                unit = "kg músculo"
+                        val trend = uiState.weightRecords.take(14).reversed().map { it.muscleMassKg }
+                        if (trend.size >= 2) {
+                            val min = trend.min()
+                            val max = trend.max()
+                            val span = (max - min).takeIf { it > 0.05 } ?: 1.0
+                            Spacer(modifier = Modifier.height(14.dp))
+                            PixelColumns(
+                                values = trend.map { (0.25 + 0.75 * (it - min) / span).toFloat() },
+                                height = 56.dp,
+                                columnGap = 4.dp,
+                                trackColor = Hairline
+                            ) { i -> if (i == trend.lastIndex) StatusLiveGreen else InkPrimary.copy(alpha = 0.55f) }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "músculo · últimos ${trend.size} pesajes",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                color = InkMuted
                             )
                         }
                     }
-                    HairlineDivider()
                 }
             }
 
-            // 4. Daily Tasks Section (with auto-linked Weigh-In task)
+            // Today's tasks
             item {
-                QuietSectionLabel(
-                    title = "Tareas de hoy (${uiState.completedTasksTodayCount}/${uiState.enabledTasks.size})",
-                    trailing = {
-                        Text(
-                            text = "Editar",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = InkSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onNavigateToTasks)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
+                PixelSectionTitle(
+                    "Tareas de hoy",
+                    trailing = "${uiState.completedTasksTodayCount}/${uiState.enabledTasks.size} · Editar ›",
+                    onTrailingClick = onNavigateToTasks
                 )
-                HairlineDivider()
-            }
-
-            if (uiState.enabledTasks.isEmpty()) {
-                item {
+                if (uiState.enabledTasks.isEmpty()) {
                     QuietEmptyState(
                         title = "Sin tareas activas",
                         subtitle = "Agregá hábitos diarios para repasar antes de abrir apps protegidas.",
                         actionLabel = "Crear tarea",
                         onAction = onNavigateToTasks
                     )
-                }
-            } else {
-                val preview = uiState.enabledTasks.take(6)
-                items(preview.size) { index ->
-                    val task = preview[index]
-                    HomeFlatTaskRow(
-                        task = task,
-                        onAddDose = {
-                            CelebrationSoundPlayer.playTaskCompleteChime(context)
-                            if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
-                                confettiBurstKey += 1
-                            }
-                            viewModel.addDose(task)
-                        },
-                        onToggle = {
-                            if (task.isWeighInTask && !task.isCompletedToday) {
-                                onNavigateToScale()
-                            } else {
-                                if (!task.isCompletedToday) {
-                                    confettiBurstKey += 1
-                                    val willCompleteAll = uiState.enabledTasks.all {
-                                        it.id == task.id || it.isCompletedToday
+                } else {
+                    val done = uiState.completedTasksTodayCount.toFloat() / uiState.enabledTasks.size
+                    HomeCard {
+                        PixelProgress(
+                            fraction = done,
+                            color = if (done >= 1f) StatusLiveGreen else InkPrimary,
+                            trackColor = Hairline,
+                            segments = uiState.enabledTasks.size.coerceIn(4, 24),
+                            height = 6.dp
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        uiState.enabledTasks.take(6).forEach { task ->
+                            HomeFlatTaskRow(
+                                task = task,
+                                onAddDose = {
+                                    CelebrationSoundPlayer.playTaskCompleteChime(context)
+                                    if (task.progressToday + task.effectiveStep >= task.targetAmount && !task.isCompletedToday) {
+                                        confettiBurstKey += 1
                                     }
-                                    if (willCompleteAll) {
-                                        CelebrationSoundPlayer.playAllTasksCompleteFanfare(context)
+                                    viewModel.addDose(task)
+                                },
+                                onToggle = {
+                                    if (task.isWeighInTask && !task.isCompletedToday) {
+                                        onNavigateToScale()
                                     } else {
-                                        CelebrationSoundPlayer.playTaskCompleteChime(context)
+                                        if (!task.isCompletedToday) {
+                                            confettiBurstKey += 1
+                                            val willCompleteAll = uiState.enabledTasks.all {
+                                                it.id == task.id || it.isCompletedToday
+                                            }
+                                            if (willCompleteAll) {
+                                                CelebrationSoundPlayer.playAllTasksCompleteFanfare(context)
+                                            } else {
+                                                CelebrationSoundPlayer.playTaskCompleteChime(context)
+                                            }
+                                        }
+                                        viewModel.toggleTask(task)
                                     }
                                 }
-                                viewModel.toggleTask(task)
-                            }
+                            )
                         }
-                    )
-                    HairlineDivider()
+                    }
                 }
             }
 
-            // 5. Protected Apps Usage Section
+            // Protected apps: time used vs daily limit
             item {
-                QuietSectionLabel(
-                    title = "Uso de apps hoy",
-                    trailing = {
-                        Text(
-                            text = "Gestionar",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = InkSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(onClick = onNavigateToApps)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                        )
-                    }
+                PixelSectionTitle(
+                    "Apps protegidas hoy",
+                    trailing = "Gestionar ›",
+                    onTrailingClick = onNavigateToApps
                 )
-                HairlineDivider()
-            }
-
-            if (activeApps.isEmpty()) {
-                item {
+                if (activeApps.isEmpty()) {
                     QuietEmptyState(
                         title = "Sin apps protegidas",
                         subtitle = "Elegí Instagram u otras apps y definí tus límites de sesión y uso diario.",
                         actionLabel = "Elegir apps",
                         onAction = onNavigateToApps
                     )
-                }
-            } else {
-                val previewApps = activeApps.take(6)
-                items(previewApps.size) { index ->
-                    HomeFlatAppRow(
-                        app = previewApps[index],
-                        onClick = onNavigateToApps
-                    )
-                    HairlineDivider()
+                } else {
+                    HomeCard(onClick = onNavigateToApps) {
+                        activeApps.take(6).forEachIndexed { index, app ->
+                            if (index > 0) Spacer(modifier = Modifier.height(12.dp))
+                            HomeFlatAppRow(app = app)
+                        }
+                    }
                 }
             }
 
@@ -559,35 +545,70 @@ fun HomeScreen(
     }
 }
 
+/** Subtle rounded card used across Home (same as the Alimentación meal cards). */
 @Composable
-private fun BodyMetricColumn(
+private fun HomeCard(onClick: (() -> Unit)? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(PaperSubtle)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(14.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun IconTile(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(12.dp))
+            .background(PaperWhite),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+@Composable
+private fun WhiteStatChip(
     label: String,
     value: String,
+    unit: String,
     delta: String?,
-    deltaColor: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    deltaColor: Color = InkMuted
 ) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkMuted,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = MonoFont,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = InkPrimary,
-            maxLines = 1
-        )
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(PaperWhite)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    ) {
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 10.sp), color = InkMuted, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                color = InkPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(
+                unit,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkMuted,
+                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
         if (delta != null) {
             Text(
-                text = delta,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                delta,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 10.sp),
                 color = deltaColor,
                 maxLines = 1
             )
@@ -597,28 +618,7 @@ private fun BodyMetricColumn(
 
 @Composable
 private fun SkyStatChip(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xEBFFFFFF))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = MonoFont,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = InkPrimary,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = InkSecondary,
-            maxLines = 1
-        )
-    }
+    SkyChip(label = label, value = value, modifier = modifier)
 }
 
 @Composable
@@ -630,50 +630,40 @@ private fun ActiveSessionStrip(
         (session.sessionRemainingSeconds.toFloat() / session.sessionTotalSeconds.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(PaperSubtle)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
+    HomeCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SlashTag(text = "/EN SESIÓN", color = StatusLiveGreen)
-            Spacer(modifier = Modifier.width(8.dp))
-            AppIcon(packageName = session.packageName, appName = session.appName, size = 22.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = session.appName,
-                style = MaterialTheme.typography.titleSmall,
-                color = InkPrimary,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = formatDuration(session.sessionRemainingSeconds),
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = MonoFont,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = InkPrimary
-            )
+            AppIcon(packageName = session.packageName, appName = session.appName, size = 36.dp)
             Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = session.appName,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = InkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "EN SESIÓN · quedan ${formatDuration(session.sessionRemainingSeconds)}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                    color = StatusLiveGreen
+                )
+            }
             Text(
                 text = "Terminar",
-                style = MaterialTheme.typography.labelMedium,
-                color = StatusErrorRed,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = PaperWhite,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(StatusErrorRed)
                     .clickable(onClick = onEndSession)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        CleanProgressTrack(progress = progress, color = StatusLiveGreen, height = 3.dp)
+        Spacer(modifier = Modifier.height(10.dp))
+        PixelProgress(fraction = progress, color = StatusLiveGreen, trackColor = Hairline, segments = 24, height = 6.dp)
     }
 }
 
@@ -686,15 +676,17 @@ private fun HomeFlatTaskRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onToggle)
-            .padding(vertical = 13.dp),
+            .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Square pixel checkbox
         Box(
             modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(if (task.isCompletedToday) InkPrimary else HairlineStrong),
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (task.isCompletedToday) StatusLiveGreen else PaperWhite),
             contentAlignment = Alignment.Center
         ) {
             if (task.isCompletedToday) {
@@ -702,14 +694,7 @@ private fun HomeFlatTaskRow(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Completada",
                     tint = PaperWhite,
-                    modifier = Modifier.size(13.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(PaperWhite)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -746,21 +731,15 @@ private fun HomeFlatTaskRow(
                         color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    CleanProgressTrack(
-                        progress = task.progressFraction,
+                    PixelProgress(
+                        fraction = task.progressFraction,
                         color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary,
+                        trackColor = Hairline,
+                        segments = 12,
                         height = 5.dp,
                         modifier = Modifier.weight(1f)
                     )
                 }
-            } else if (task.description.isNotBlank()) {
-                Text(
-                    text = task.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
 
@@ -769,17 +748,18 @@ private fun HomeFlatTaskRow(
         if (task.isQuantified && !task.isCompletedToday) {
             Text(
                 text = "+${task.formatAmount(task.effectiveStep)}",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                 color = PaperWhite,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(InkPrimary)
                     .clickable(onClick = onAddDose)
                     .padding(horizontal = 10.dp, vertical = 7.dp)
             )
         } else {
-            QuietXpTag(
-                xp = task.xpReward,
+            Text(
+                text = "+${task.xpReward} XP",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                 color = if (task.isCompletedToday) StatusLiveGreen else InkMuted
             )
         }
@@ -787,94 +767,105 @@ private fun HomeFlatTaskRow(
 }
 
 @Composable
-private fun HomeFlatAppRow(
-    app: LockedApp,
-    onClick: () -> Unit
-) {
-    val ratio = if (app.dailyLimitSeconds > 0L) {
-        (app.usedTodaySeconds.toFloat() / app.dailyLimitSeconds.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIcon(packageName = app.packageName, appName = app.appName, size = 34.dp)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+private fun HomeFlatAppRow(app: LockedApp) {
+    val ratio = if (app.dailyLimitSeconds > 0L) app.usedTodaySeconds.toFloat() / app.dailyLimitSeconds.toFloat() else 0f
+    val color = when {
+        app.isDailyLimitReached -> StatusErrorRed
+        ratio >= 0.8f -> StatusWarnAmber
+        else -> InkPrimary
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(packageName = app.packageName, appName = app.appName, size = 36.dp)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = app.appName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = InkPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "${formatMinutesShort(app.sessionLimitMinutes)} sesión · ${formatMinutesShort(app.dailyLimitMinutes)} diario",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkMuted
+                    text = "${formatMinutesShort((app.usedTodaySeconds / 60L).toInt())} / ${formatMinutesShort(app.dailyLimitMinutes)}",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
+                    color = color
                 )
             }
+            Spacer(modifier = Modifier.height(5.dp))
+            PixelProgress(
+                fraction = ratio,
+                color = color,
+                trackColor = Hairline,
+                overColor = StatusErrorRed,
+                segments = 20,
+                height = 6.dp
+            )
             Text(
-                text = "${formatDuration(app.usedTodaySeconds)} / ${formatMinutesShort(app.dailyLimitMinutes)}",
+                text = "sesión ${formatMinutesShort(app.sessionLimitMinutes)} · quedan ${formatMinutesShort((app.remainingTodaySeconds / 60L).toInt())}",
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = if (app.isDailyLimitReached) StatusErrorRed else InkSecondary
+                color = InkMuted,
+                modifier = Modifier.padding(top = 3.dp)
             )
         }
-        Spacer(modifier = Modifier.height(7.dp))
-        CleanProgressTrack(
-            progress = ratio,
-            color = if (app.isDailyLimitReached) StatusErrorRed else InkPrimary,
-            height = 3.dp
-        )
     }
 }
-
 
 @Composable
 private fun HomeShortcutTile(
     title: String,
-    subtitle: String,
+    value: String,
+    caption: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    dark: Boolean,
+    accent: Color,
+    progress: Float,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    overColor: Color = accent
 ) {
-    Row(
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (dark) Color(0xFF1E3A2E) else PaperSubtle)
+            .clip(RoundedCornerShape(20.dp))
+            .background(PaperSubtle)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (dark) Color(0xFF9FE0B5) else BrandVermilion,
-            modifier = Modifier.size(26.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, accent, size = 36.dp)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("›", style = MaterialTheme.typography.titleLarge, color = InkMuted)
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = InkPrimary,
+            maxLines = 1
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (dark) Color.White else InkPrimary,
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = InkPrimary,
                 maxLines = 1
             )
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (dark) Color.White.copy(alpha = 0.7f) else InkMuted,
+                text = " $caption",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        PixelProgress(
+            fraction = progress,
+            color = accent,
+            trackColor = Hairline,
+            overColor = overColor,
+            segments = 12,
+            height = 5.dp
+        )
     }
 }

@@ -95,7 +95,13 @@ import com.celllock.app.domain.model.DailyTask
 import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.domain.model.TaskAlarm
 import com.celllock.app.domain.model.formatQuantity
-import com.celllock.app.ui.components.CleanProgressTrack
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.SkyActionBlock
+import com.celllock.app.ui.components.SkyChip
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
 import com.celllock.app.ui.components.MascotSpeechBubble
 import com.celllock.app.ui.components.QuietEmptyState
 import com.celllock.app.ui.components.SlashTag
@@ -318,18 +324,44 @@ fun AlarmsScreen(
         }
 
         item {
-            OutlinedButton(
-                onClick = { planDraft = PlanDraft(taskId = null) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, HairlineStrong)
-            ) {
+            val active = uiState.alarms.filter { it.isEnabled }
+            val now = LocalTime.now()
+            val next = active
+                .filter { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
+                .minByOrNull { it.hour * 60 + it.minute }
+            val yesToday = uiState.alarms.count { it.todayResponse == AlarmResponse.YES }
+            val answered = uiState.alarms.count { it.todayResponse != null }
+            val pending = active.count { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
+            PixelSkyCard(horizon = 0.58f) {
                 Text(
-                    "+ Nuevo plan de recordatorios",
-                    color = InkPrimary,
-                    style = MaterialTheme.typography.titleSmall
+                    text = if (next != null) "PRÓXIMO RECORDATORIO" else "RECORDATORIOS · HOY",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SkyHeadline(text = next?.timeLabel ?: if (active.isEmpty()) "--:--" else "listo", fontSize = 44)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (next != null) {
+                        SkyPill(
+                            text = next.taskTitle.ifBlank { "Tarea" } + if (next.amount > 0) " · +${next.amountLabel}" else "",
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    } else {
+                        SkyPill(text = if (active.isEmpty()) "sin alarmas activas" else "no quedan por hoy")
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkyChip("Activas", "${active.size}", Modifier.weight(1f))
+                    SkyChip("Sí hoy", "$yesToday/${answered.coerceAtLeast(yesToday)}", Modifier.weight(1f), valueColor = StatusLiveGreen)
+                    SkyChip("Pendientes", "$pending", Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                SkyActionBlock(
+                    title = "Nuevo plan",
+                    subtitle = "meta + horarios + pregunta",
+                    glyph = "+",
+                    onClick = { planDraft = PlanDraft(taskId = null) }
                 )
             }
         }
@@ -344,6 +376,9 @@ fun AlarmsScreen(
                 )
             }
         } else {
+            item(key = "plans_header") {
+                PixelSectionTitle("Planes", trailing = "${groups.size} · ${uiState.alarms.size} horarios")
+            }
             items(items = groups, key = { it.first.id }) { (task, alarms) ->
                 TaskAlarmGroupCard(
                     task = task,
@@ -426,16 +461,15 @@ private fun WarningRow(text: String, action: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(StatusWarnBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
+                .size(8.dp)
                 .background(BrandVermilion)
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -474,101 +508,107 @@ private fun TaskAlarmGroupCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Hairline, RoundedCornerShape(20.dp))
-            .background(PaperWhite)
+            .background(PaperSubtle)
+            .padding(14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PaperSubtle)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PaperWhite),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (task.isCompletedToday) "✓" else "⏰",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StatusLiveGreen
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = InkPrimary,
-                    modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (task.isCompletedToday) {
-                    SlashTag(text = "/META ✓", color = StatusLiveGreen)
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
                 Text(
-                    text = "Editar plan",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = BrandVermilion,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onEditPlan)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                    text = if (task.isQuantified) "$yesCount/${alarms.size} tomas · meta diaria"
+                    else if (task.isCompletedToday) "hecha hoy ✓" else "\"Sí\" marca la tarea como hecha",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                    color = if (task.isCompletedToday) StatusLiveGreen else InkMuted,
+                    maxLines = 1
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            if (task.isQuantified) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = task.progressLabel,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = MonoFont,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "meta diaria · $yesCount/${alarms.size} tomas",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary,
-                        modifier = Modifier.padding(bottom = 3.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                CleanProgressTrack(
-                    progress = task.progressFraction,
+            Text(
+                text = "Editar ›",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = BrandVermilion,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onEditPlan)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+
+        if (task.isQuantified) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = task.progressLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                PixelProgress(
+                    fraction = task.progressFraction,
                     color = if (task.isCompletedToday) StatusLiveGreen else InkPrimary,
                     trackColor = Hairline,
-                    height = 6.dp
-                )
-            } else {
-                Text(
-                    text = if (task.isCompletedToday) "Hecha hoy ✓" else "Responder \"Sí\" marca la tarea como hecha.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (task.isCompletedToday) StatusLiveGreen else InkSecondary
+                    segments = 20,
+                    height = 6.dp,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        alarms.forEachIndexed { index, alarm ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp)
-                        .height(1.dp)
-                        .background(Hairline)
+        Spacer(modifier = Modifier.height(12.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(PaperWhite)
+        ) {
+            alarms.forEachIndexed { index, alarm ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .height(1.dp)
+                            .background(Hairline)
+                    )
+                }
+                AlarmTimeRow(
+                    alarm = alarm,
+                    onToggle = { onToggle(alarm) },
+                    onEdit = { onEdit(alarm) },
+                    onTest = { onTest(alarm) },
+                    onDelete = { onDelete(alarm) }
                 )
             }
-            AlarmTimeRow(
-                alarm = alarm,
-                onToggle = { onToggle(alarm) },
-                onEdit = { onEdit(alarm) },
-                onTest = { onTest(alarm) },
-                onDelete = { onDelete(alarm) }
-            )
         }
 
         Text(
             text = "+ Agregar horario",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
             color = InkPrimary,
             modifier = Modifier
-                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onAddTime)
-                .background(PaperWhite)
-                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
         )
     }
 }
@@ -587,7 +627,7 @@ private fun AlarmTimeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 12.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -603,19 +643,19 @@ private fun AlarmTimeRow(
                     text = alarm.timeLabel,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = MonoFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 24.sp
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp
                     ),
                     color = InkPrimary
                 )
                 if (alarm.amount > 0) {
                     Text(
                         text = "+${alarm.amountLabel}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
                         color = InkPrimary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(PaperHover)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PaperSubtle)
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -626,7 +666,7 @@ private fun AlarmTimeRow(
             Text(
                 text = "${alarmDaysLabel(alarm.daysMask)} · ${alarm.question}" +
                     (if (!alarm.sound.isDefault) "\n♪ ${alarm.sound.displayTitle}" else ""),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                 color = InkMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis

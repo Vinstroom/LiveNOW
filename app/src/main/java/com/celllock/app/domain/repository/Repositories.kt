@@ -84,6 +84,10 @@ interface GamificationRepository {
     suspend fun canEarnResistXp(packageName: String, dateKey: String = DateUtils.todayKey()): Boolean
     suspend fun recordResistedOpen(packageName: String): UserProgress
     suspend fun recordSessionCompleted(): UserProgress
+    /** Extra XP (Focus Mode, badges). Counts as activity for the streak. */
+    suspend fun awardBonusXp(xp: Int): UserProgress
+    /** Takes XP away (quitting Focus Mode early). Never below 0; returns how much was removed. */
+    suspend fun deductXp(amount: Int): Int
     fun xpForLevel(level: Int): Int
     fun xpForNextLevel(level: Int): Int
     fun xpProgressInCurrentLevel(progress: UserProgress): Float

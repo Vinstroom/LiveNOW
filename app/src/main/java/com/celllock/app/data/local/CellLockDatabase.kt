@@ -26,9 +26,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CoachChatMessageEntity::class,
         TaskAlarmEntity::class,
         TaskAlarmLogEntity::class,
-        TaskProgressEntryEntity::class
+        TaskProgressEntryEntity::class,
+        FocusSessionEntity::class,
+        BadgeUnlockEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = false
 )
 abstract class CellLockDatabase : RoomDatabase() {
@@ -40,6 +42,8 @@ abstract class CellLockDatabase : RoomDatabase() {
     abstract fun scaleDao(): ScaleDao
     abstract fun aiCoachDao(): AiCoachDao
     abstract fun taskAlarmDao(): TaskAlarmDao
+    abstract fun focusDao(): FocusDao
+    abstract fun badgeDao(): BadgeDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -225,6 +229,43 @@ abstract class CellLockDatabase : RoomDatabase() {
             }
         }
 
+        /** The mascot is called "Meek" now: rename the old default name, keep custom names. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("UPDATE `ai_coach_config` SET `mascotName` = 'Meek' WHERE `mascotName` = 'Bit' OR `mascotName` = ''")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `focus_sessions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `startedAtMillis` INTEGER NOT NULL,
+                        `endedAtMillis` INTEGER NOT NULL,
+                        `plannedMinutes` INTEGER NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        `xpDelta` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `badge_unlocks` (
+                        `categoryId` TEXT NOT NULL,
+                        `level` INTEGER NOT NULL,
+                        `unlockedAtMillis` INTEGER NOT NULL,
+                        `xpAwarded` INTEGER NOT NULL,
+                        `seen` INTEGER NOT NULL,
+                        PRIMARY KEY(`categoryId`, `level`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: CellLockDatabase? = null
 
@@ -235,7 +276,7 @@ abstract class CellLockDatabase : RoomDatabase() {
                     CellLockDatabase::class.java,
                     "cell_lock.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

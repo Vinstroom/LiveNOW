@@ -33,6 +33,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 TaskAlarmScheduler.rescheduleAll(appContext, container.taskAlarmRepository)
+                container.focusModeManager.restore()
             } finally {
                 pending.finish()
             }

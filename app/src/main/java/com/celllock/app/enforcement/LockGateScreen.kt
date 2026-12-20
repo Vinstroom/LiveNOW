@@ -85,6 +85,7 @@ import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.ui.components.AsciiSkyBackdrop
 import com.celllock.app.ui.components.CelebrationSoundPlayer
+import com.celllock.app.ui.components.AppIcon
 import com.celllock.app.ui.components.CellLockMark
 import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.components.SpeechText
@@ -150,7 +151,7 @@ internal fun LockGateScreen(
     var canEarnResistXp by remember(request.requestNonce) { mutableStateOf(true) }
     var confettiBurstKey by remember(request.requestNonce) { mutableIntStateOf(0) }
     var showMascotOnGate by remember(request.requestNonce) { mutableStateOf(true) }
-    var mascotName by remember(request.requestNonce) { mutableStateOf("Bit") }
+    var mascotName by remember(request.requestNonce) { mutableStateOf("Meek") }
     var mascotInsight by remember(request.requestNonce) { mutableStateOf<AiCoachInsight?>(null) }
 
     var activeStages by remember(request.requestNonce) { mutableStateOf<List<GateStage>>(emptyList()) }
@@ -269,7 +270,7 @@ internal fun LockGateScreen(
             lockedApp = loadedApp
             canEarnResistXp = resistEligible
             showMascotOnGate = aiConfig?.showMascotOnGate ?: true
-            mascotName = aiConfig?.mascotName?.ifBlank { "Bit" } ?: "Bit"
+            mascotName = aiConfig?.mascotName?.ifBlank { "Meek" } ?: "Meek"
             mascotInsight = cachedInsight ?: run {
                 val pending = loadedTasks.count { !it.isCompletedToday }
                 val usedMin = (loadedApp?.usedTodaySeconds ?: 0L) / 60L
@@ -351,6 +352,7 @@ internal fun LockGateScreen(
                     GateScreenMode.DAILY_LIMIT_BLOCK -> {
                         DailyLimitReachedContent(
                             appName = lockedApp?.appName ?: request.appName,
+                            packageName = request.packageName,
                             lockedApp = lockedApp,
                             canEarnResistXp = canEarnResistXp,
                             onGoHomeClick = { onResistAndGoHome(isDemo) }
@@ -362,6 +364,7 @@ internal fun LockGateScreen(
                             lockedApp?.isDailyLimitReached == true)
                         SessionExpiredContent(
                             appName = lockedApp?.appName ?: request.appName,
+                            packageName = request.packageName,
                             lockedApp = lockedApp,
                             canEarnResistXp = canEarnResistXp,
                             canStartNewSession = canStartNewSession,
@@ -373,6 +376,7 @@ internal fun LockGateScreen(
                     GateScreenMode.DEMO_COMPLETE -> {
                         DemoCompleteContent(
                             appName = request.appName,
+                            packageName = request.packageName,
                             onReturnToApp = onCloseDemo
                         )
                     }
@@ -386,6 +390,7 @@ internal fun LockGateScreen(
                         ) {
                             GateTopHeader(
                                 appName = lockedApp?.appName ?: request.appName,
+                                packageName = request.packageName,
                                 isDemo = isDemo,
                                 stages = activeStages,
                                 currentStageIndex = currentStageIndex,
@@ -593,6 +598,7 @@ internal fun LockGateScreen(
 @Composable
 private fun GateTopHeader(
     appName: String,
+    packageName: String,
     isDemo: Boolean,
     stages: List<GateStage>,
     currentStageIndex: Int,
@@ -603,7 +609,7 @@ private fun GateTopHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CellLockMark(size = 24.dp)
+            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = appName,
@@ -1080,6 +1086,7 @@ private fun PasswordVerificationStage(
 @Composable
 private fun DailyLimitReachedContent(
     appName: String,
+    packageName: String,
     lockedApp: LockedApp?,
     canEarnResistXp: Boolean,
     onGoHomeClick: () -> Unit
@@ -1098,7 +1105,7 @@ private fun DailyLimitReachedContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CellLockMark(size = 24.dp)
+            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
             Spacer(modifier = Modifier.weight(1f))
@@ -1158,6 +1165,7 @@ private fun DailyLimitReachedContent(
 @Composable
 private fun SessionExpiredContent(
     appName: String,
+    packageName: String,
     lockedApp: LockedApp?,
     canEarnResistXp: Boolean,
     canStartNewSession: Boolean,
@@ -1179,7 +1187,7 @@ private fun SessionExpiredContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CellLockMark(size = 24.dp)
+            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
             Spacer(modifier = Modifier.weight(1f))
@@ -1263,6 +1271,7 @@ private fun SessionExpiredContent(
 @Composable
 private fun DemoCompleteContent(
     appName: String,
+    packageName: String,
     onReturnToApp: () -> Unit
 ) {
     Column(
@@ -1276,7 +1285,7 @@ private fun DemoCompleteContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CellLockMark(size = 24.dp)
+            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
             Spacer(modifier = Modifier.weight(1f))

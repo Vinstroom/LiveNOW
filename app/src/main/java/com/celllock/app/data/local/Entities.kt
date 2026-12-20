@@ -226,6 +226,26 @@ data class AchievementEntity(
     val unlockedAtMillis: Long? = null
 )
 
+@Entity(tableName = "focus_sessions")
+data class FocusSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val plannedMinutes: Int,
+    val completed: Boolean,
+    val xpDelta: Int,
+    val dateKey: String
+)
+
+@Entity(tableName = "badge_unlocks", primaryKeys = ["categoryId", "level"])
+data class BadgeUnlockEntity(
+    val categoryId: String,
+    val level: Int,
+    val unlockedAtMillis: Long,
+    val xpAwarded: Int,
+    val seen: Boolean = false
+)
+
 @Entity(tableName = "body_profile")
 data class BodyProfileEntity(
     @PrimaryKey val id: Int = 1,
@@ -264,7 +284,7 @@ data class AiCoachConfigEntity(
     @PrimaryKey val id: Int = 1,
     val mistralApiKey: String = "",
     val modelId: String = "deepseek-v4.1-flash-1017",
-    val mascotName: String = "Bit",
+    val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )
 

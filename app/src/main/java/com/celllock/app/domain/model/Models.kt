@@ -190,7 +190,7 @@ data class WeightRecord(
 data class AiCoachConfig(
     val mistralApiKey: String = "",
     val modelId: String = "deepseek-v4.1-flash-1017",
-    val mascotName: String = "Bit",
+    val mascotName: String = "Meek",
     val showMascotOnGate: Boolean = true
 )
 

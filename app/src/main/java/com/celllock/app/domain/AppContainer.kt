@@ -30,6 +30,8 @@ interface AppContainer {
     val aiCoachRepository: AiCoachRepository
     val taskAlarmRepository: TaskAlarmRepository
     val sessionCoordinator: SessionStateProvider
+    val focusModeManager: com.celllock.app.focus.FocusModeManager
+    val badgeManager: com.celllock.app.data.badges.BadgeManager
 }
 
 interface CellLockAppProvider {

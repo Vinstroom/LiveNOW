@@ -71,6 +71,14 @@ class DefaultAppContainer(context: Context) : AppContainer {
         TaskAlarmRepositoryImpl(database)
     }
 
+    override val focusModeManager: com.celllock.app.focus.FocusModeManager by lazy {
+        com.celllock.app.focus.FocusModeManager(appContext, database, gamificationRepository)
+    }
+
+    override val badgeManager: com.celllock.app.data.badges.BadgeManager by lazy {
+        com.celllock.app.data.badges.BadgeManager(database, gamificationRepository)
+    }
+
     override val sessionCoordinator: SessionStateProvider by lazy {
         SessionCoordinator(
             context = appContext,
@@ -99,5 +107,9 @@ class CellLockApplication : Application(), CellLockAppProvider {
             // Re-arm every recurring alarm (covers app updates, force-stops and clock changes).
             TaskAlarmScheduler.rescheduleAll(this@CellLockApplication, defaultContainer.taskAlarmRepository)
         }
+        // Resume a Focus Mode block that was running when the process died.
+        defaultContainer.focusModeManager.restore()
+        // Badges unlock on their own whenever any metric moves.
+        defaultContainer.badgeManager.startAutoEvaluation(applicationScope)
     }
 }

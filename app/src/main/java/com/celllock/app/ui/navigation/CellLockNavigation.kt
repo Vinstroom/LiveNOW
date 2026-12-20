@@ -22,6 +22,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.runtime.collectAsState
+import com.celllock.app.domain.CellLockAppProvider
+import com.celllock.app.domain.model.BadgeRules
+import com.celllock.app.domain.model.BadgeTier
+import com.celllock.app.ui.components.BadgeUnlockCelebration
+import com.celllock.app.ui.screens.AchievementsScreen
+import com.celllock.app.ui.screens.FocusScreen
 import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
@@ -67,6 +76,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.celllock.app.domain.model.LockedApp
 import com.celllock.app.enforcement.LockGateActivity
+import com.celllock.app.ui.components.AppIcon
 import com.celllock.app.ui.components.BrandPill
 import com.celllock.app.ui.components.CellLockMascot
 import com.celllock.app.ui.components.HairlineDivider
@@ -106,6 +116,8 @@ enum class CellLockDestination(
     val title: String
 ) {
     HOME(route = "home", title = "Inicio"),
+    FOCUS(route = "focus", title = "Focus Mode"),
+    ACHIEVEMENTS(route = "achievements", title = "Logros"),
     COACH(route = "coach", title = "Coach IA"),
     SCALE(route = "scale", title = "Balanza OKOK"),
     TASKS(route = "tasks", title = "Tareas diarias"),
@@ -142,6 +154,13 @@ fun CellLockAppScaffold(
     val messagesState by messagesViewModel.uiState.collectAsStateWithLifecycle()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val alarmsState by alarmsViewModel.uiState.collectAsStateWithLifecycle()
+
+    val appContainer = remember(context) { (context.applicationContext as CellLockAppProvider).appContainer }
+    val badgeStatusesFlow = remember(appContainer) { appContainer.badgeManager.observeStatuses() }
+    val badgeStatuses by badgeStatusesFlow.collectAsState(initial = emptyList())
+    val unseenBadgesFlow = remember(appContainer) { appContainer.badgeManager.observeUnseen() }
+    val unseenBadges by unseenBadgesFlow.collectAsState(initial = emptyList())
+    val overallTierName = BadgeTier.forLevel(BadgeRules.overallLevel(badgeStatuses))?.displayName
 
     var addTaskTrigger by remember { mutableIntStateOf(0) }
     var addMessageTrigger by remember { mutableIntStateOf(0) }
@@ -202,7 +221,8 @@ fun CellLockAppScaffold(
                     level = homeState.progress.level,
                     xp = homeState.progress.xp,
                     streakDays = homeState.progress.currentStreakDays,
-                    mascotName = homeState.aiConfig.mascotName.ifBlank { "Bit" },
+                    mascotName = homeState.aiConfig.mascotName.ifBlank { "Meek" },
+                    overallRankName = overallTierName,
                     onNavigate = ::navigateTo,
                     onLaunchDemo = ::launchDemoGate,
                     onCloseDrawer = { scope.launch { drawerState.close() } }
@@ -301,8 +321,16 @@ fun CellLockAppScaffold(
                                 onNavigateToApps = { navigateTo(CellLockDestination.APPS) },
                                 onNavigateToScale = { navigateTo(CellLockDestination.SCALE) },
                                 onNavigateToCoach = { navigateTo(CellLockDestination.COACH) },
-                                onNavigateToSettings = { navigateTo(CellLockDestination.SETTINGS) }
+                                onNavigateToSettings = { navigateTo(CellLockDestination.SETTINGS) },
+                                onNavigateToFocus = { navigateTo(CellLockDestination.FOCUS) },
+                                onNavigateToAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) }
                             )
+                        }
+                        composable(CellLockDestination.FOCUS.route) {
+                            FocusScreen(onOpenAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) })
+                        }
+                        composable(CellLockDestination.ACHIEVEMENTS.route) {
+                            AchievementsScreen()
                         }
                         composable(CellLockDestination.COACH.route) {
                             CoachScreen(viewModel = coachViewModel)
@@ -341,6 +369,13 @@ fun CellLockAppScaffold(
                     }
                 }
             }
+        }
+
+        if (unseenBadges.isNotEmpty()) {
+            BadgeUnlockCelebration(
+                unlocks = unseenBadges,
+                onDismiss = { scope.launch { appContainer.badgeManager.markAllSeen() } }
+            )
         }
     }
 }
@@ -392,6 +427,7 @@ private fun GroveSideMenu(
     xp: Int,
     streakDays: Int,
     mascotName: String,
+    overallRankName: String?,
     onNavigate: (CellLockDestination) -> Unit,
     onLaunchDemo: () -> Unit,
     onCloseDrawer: () -> Unit
@@ -473,7 +509,7 @@ private fun GroveSideMenu(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Top quick pair: [ Inicio ] | Ask Bit (mirrors "Home" | "Ask Grove")
+            // Top quick pair: [ Inicio ] | Ask Meek (mirrors "Home" | "Ask Grove")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -538,6 +574,22 @@ private fun GroveSideMenu(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                DrawerNavRow(
+                    icon = Icons.Outlined.SelfImprovement,
+                    label = "Focus Mode",
+                    selected = currentDestination == CellLockDestination.FOCUS,
+                    trailingPill = "NUEVO",
+                    onClick = { onNavigate(CellLockDestination.FOCUS) }
+                )
+
+                DrawerNavRow(
+                    icon = Icons.Outlined.EmojiEvents,
+                    label = "Logros",
+                    selected = currentDestination == CellLockDestination.ACHIEVEMENTS,
+                    trailingText = overallRankName ?: "—",
+                    onClick = { onNavigate(CellLockDestination.ACHIEVEMENTS) }
+                )
+
                 DrawerNavRow(
                     icon = Icons.Outlined.MonitorWeight,
                     label = "Balanza OKOK",
@@ -788,7 +840,6 @@ private fun DrawerAppRow(
         Color(0xFF8B5CF6)
     )
     val swatch = swatches[tintIndex % swatches.size]
-    val initial = app.appName.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
 
     Row(
         modifier = Modifier
@@ -798,19 +849,13 @@ private fun DrawerAppRow(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(swatch.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = initial,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = swatch
-            )
-        }
+        AppIcon(
+            packageName = app.packageName,
+            appName = app.appName,
+            size = 24.dp,
+            fallbackBackground = swatch.copy(alpha = 0.14f),
+            fallbackColor = swatch
+        )
         Spacer(modifier = Modifier.width(11.dp))
         Text(
             text = app.appName,

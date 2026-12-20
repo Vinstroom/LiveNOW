@@ -558,6 +558,24 @@ class GamificationRepositoryImpl(private val db: CellLockDatabase) : Gamificatio
         )
     }
 
+    override suspend fun awardBonusXp(xp: Int): UserProgress {
+        return applyProgressUpdate(addedXp = xp.coerceAtLeast(0))
+    }
+
+    override suspend fun deductXp(amount: Int): Int {
+        val safe = amount.coerceAtLeast(0)
+        if (safe == 0) return 0
+        return db.withTransaction {
+            val current = dao.getProgress()?.toDomain() ?: UserProgress()
+            val removed = minOf(safe, current.xp)
+            val newXp = current.xp - removed
+            dao.upsertProgress(
+                current.copy(xp = newXp, level = GamificationEngine.levelForXp(newXp)).toEntity()
+            )
+            removed
+        }
+    }
+
     override fun xpForLevel(level: Int): Int = GamificationEngine.xpForLevel(level)
 
     override fun xpForNextLevel(level: Int): Int = GamificationEngine.xpForLevel(level + 1)

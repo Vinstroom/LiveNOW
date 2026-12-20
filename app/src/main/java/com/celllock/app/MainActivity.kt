@@ -12,6 +12,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import com.celllock.app.focus.FocusModeScreen
+import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -102,6 +112,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val focusManager = appContainer.focusModeManager
+                val focusSession by focusManager.active.collectAsState()
+                val focusResult by focusManager.lastResult.collectAsState()
+                val scope = rememberCoroutineScope()
+
+                Box(modifier = Modifier.fillMaxSize()) {
                 CellLockAppScaffold(
                     homeViewModel = homeViewModel,
                     tasksViewModel = tasksViewModel,
@@ -115,6 +131,24 @@ class MainActivity : ComponentActivity() {
                         requestNotificationsIfNeeded(openSettingsFallback = true)
                     }
                 )
+
+                // During Focus Mode Live NOW itself is blocked too: only the forest wall shows.
+                if (focusSession != null || focusResult != null) {
+                    BackHandler(enabled = focusSession != null) { moveTaskToBack(true) }
+                    FocusModeScreen(
+                        session = focusSession,
+                        result = focusResult,
+                        blockedAppName = null,
+                        attemptKey = 0,
+                        onSessionExpired = { scope.launch { focusManager.finalizeIfExpired() } },
+                        onAbortConfirmed = { scope.launch { focusManager.abort() } },
+                        onLeave = { focusManager.clearResult() },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) { /* swallow touches to the app underneath */ }
+                    )
+                }
+                }
             }
         }
     }

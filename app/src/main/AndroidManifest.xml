@@ -68,6 +68,19 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".focus.FocusBlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.celllock.app.focus"
+            android:theme="@style/Theme.CellLock.Gate"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".focus.FocusEndReceiver"
+            android:exported="false" />
+
+        <activity
             android:name=".alarms.AlarmRingActivity"
             android:excludeFromRecents="true"
             android:exported="false"

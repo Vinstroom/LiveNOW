@@ -60,7 +60,7 @@ private val EyeInk = Color(0xFF1C1B1F)
 private val Tongue = Color(0xFFF28B82)
 
 /**
- * "Bit" — a soft, fluffy plush companion (cream fur, peach face, rosy cheeks).
+ * "Meek" — a soft, fluffy plush companion (cream fur, peach face, rosy cheeks).
  * The furry body is rendered once into a cached bitmap; the face, blink and
  * gentle breathing bob are drawn per frame so the mascot feels alive.
  */
@@ -133,7 +133,7 @@ fun CellLockMascot(
                     // Mouth opens/closes twice per chatter cycle
                     val mouthOpen = if (talking) abs(wave) else 0f
 
-                    // Soft ground shadow (stays on the floor while Bit breathes)
+                    // Soft ground shadow (stays on the floor while Meek breathes)
                     val shadowScale = 1f - bob * 0.04f
                     drawOval(
                         color = Color(0x14111827),

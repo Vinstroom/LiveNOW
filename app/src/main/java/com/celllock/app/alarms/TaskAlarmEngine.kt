@@ -52,7 +52,7 @@ object TaskAlarmEngine {
         val mascotName = runCatching { container.aiCoachRepository.getConfig().mascotName }
             .getOrNull()
             ?.ifBlank { null }
-            ?: "Bit"
+            ?: "Meek"
         // Take over the whole screen when we're allowed to start activities from the
         // background ("Mostrar sobre otras apps"); the ring screen then plays the alarm itself
         // and the notification stays silent. Otherwise fall back to a loud full-screen-intent

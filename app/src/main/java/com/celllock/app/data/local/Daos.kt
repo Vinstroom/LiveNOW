@@ -282,3 +282,43 @@ interface AiCoachDao {
     @Query("DELETE FROM coach_chat_messages")
     suspend fun clearChat()
 }
+
+
+@Dao
+interface FocusDao {
+    @Insert
+    suspend fun insert(session: FocusSessionEntity): Long
+
+    @Query("SELECT COALESCE(SUM(plannedMinutes), 0) FROM focus_sessions WHERE completed = 1")
+    fun observeCompletedMinutes(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM focus_sessions WHERE completed = 1")
+    fun observeCompletedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM focus_sessions WHERE completed = 0")
+    fun observeAbortedCount(): Flow<Int>
+
+    @Query("SELECT * FROM focus_sessions ORDER BY startedAtMillis DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<FocusSessionEntity>>
+}
+
+@Dao
+interface BadgeDao {
+    @Query("SELECT * FROM badge_unlocks ORDER BY unlockedAtMillis ASC")
+    fun observeUnlocks(): Flow<List<BadgeUnlockEntity>>
+
+    @Query("SELECT * FROM badge_unlocks")
+    suspend fun getUnlocks(): List<BadgeUnlockEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(unlocks: List<BadgeUnlockEntity>): List<Long>
+
+    @Query("UPDATE badge_unlocks SET seen = 1 WHERE seen = 0")
+    suspend fun markAllSeen()
+
+    @Query("SELECT COUNT(*) FROM task_alarm_logs WHERE response = 'YES'")
+    fun observeRemindersDone(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM weight_records")
+    fun observeWeighIns(): Flow<Int>
+}

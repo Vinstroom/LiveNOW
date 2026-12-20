@@ -61,7 +61,7 @@ object MistralCoachClient {
         return callMistral(
             apiKey = apiKey,
             modelId = config.modelId.ifBlank { "deepseek-v4.1-flash-1017" },
-            mascotName = config.mascotName.ifBlank { "Bit" },
+            mascotName = config.mascotName.ifBlank { "Meek" },
             history = emptyList(),
             userMessage = prompt,
             snapshot = snapshot
@@ -82,7 +82,7 @@ object MistralCoachClient {
         return callMistral(
             apiKey = apiKey,
             modelId = config.modelId.ifBlank { "deepseek-v4.1-flash-1017" },
-            mascotName = config.mascotName.ifBlank { "Bit" },
+            mascotName = config.mascotName.ifBlank { "Meek" },
             history = history.takeLast(8),
             userMessage = userQuestion,
             snapshot = snapshot

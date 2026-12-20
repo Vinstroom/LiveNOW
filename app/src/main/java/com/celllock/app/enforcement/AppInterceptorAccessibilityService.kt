@@ -24,6 +24,20 @@ class AppInterceptorAccessibilityService : AccessibilityService() {
         private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
         private const val IGNORED_CACHE_TTL_MS = 30_000L
         private const val CONTENT_CHECK_THROTTLE_MS = 180L
+        private const val FOCUS_RELAUNCH_THROTTLE_MS = 900L
+
+        /** Calls must keep working during Focus Mode (emergencies). */
+        private val FOCUS_ALWAYS_ALLOWED = setOf(
+            "android", // power menu and system dialogs
+            "com.android.server.telecom",
+            "com.android.phone",
+            "com.android.emergency",
+            "com.android.incallui",
+            "com.google.android.dialer",
+            "com.android.dialer",
+            "com.oplus.dialer",
+            "com.android.contacts"
+        )
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -46,6 +60,15 @@ class AppInterceptorAccessibilityService : AccessibilityService() {
 
     @Volatile
     private var lastContentCheckElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastFocusLaunchElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastFocusBlockedPkg: String? = null
+
+    @Volatile
+    private var cachedDialerPackage: String? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -83,6 +106,19 @@ class AppInterceptorAccessibilityService : AccessibilityService() {
         if (isTransientOverlayPackage(activePkg)) return
 
         val container = (application as? CellLockAppProvider)?.appContainer ?: return
+
+        // Focus Mode: the whole phone is off-limits except home, Live NOW and calls.
+        if (container.focusModeManager.isBlocking()) {
+            if (isSelfOrLauncherPackage(activePkg) || isFocusAllowedPackage(activePkg)) return
+            val now = SystemClock.elapsedRealtime()
+            if (activePkg == lastFocusBlockedPkg && now - lastFocusLaunchElapsedMs < FOCUS_RELAUNCH_THROTTLE_MS) return
+            lastFocusBlockedPkg = activePkg
+            lastFocusLaunchElapsedMs = now
+            runCatching {
+                startActivity(com.celllock.app.focus.FocusBlockActivity.createIntent(this, activePkg))
+            }
+            return
+        }
         if (lockedAppsObserverJob == null || lockedAppsObserverJob?.isActive != true) {
             startObservingLockedApps()
         }
@@ -177,6 +213,12 @@ class AppInterceptorAccessibilityService : AccessibilityService() {
         return packageName in cachedImePackages
     }
 
+    private fun isFocusAllowedPackage(packageName: String): Boolean {
+        if (packageName in FOCUS_ALWAYS_ALLOWED) return true
+        ensurePackageCachesFresh()
+        return packageName == cachedDialerPackage
+    }
+
     private fun isSelfOrLauncherPackage(packageName: String): Boolean {
         if (packageName == this.packageName) return true
         ensurePackageCachesFresh()
@@ -231,6 +273,10 @@ class AppInterceptorAccessibilityService : AccessibilityService() {
                 imi.packageName?.let { imeSet.add(it) }
             }
         }
+
+        cachedDialerPackage = runCatching {
+            (getSystemService(TELECOM_SERVICE) as? android.telecom.TelecomManager)?.defaultDialerPackage
+        }.getOrNull()
 
         cachedLauncherPackages = launcherSet
         cachedImePackages = imeSet

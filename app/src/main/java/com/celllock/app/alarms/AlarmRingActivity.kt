@@ -94,7 +94,7 @@ class AlarmRingActivity : ComponentActivity() {
 
     private var alarm by mutableStateOf<TaskAlarm?>(null)
     private var task by mutableStateOf<DailyTask?>(null)
-    private var mascotName by mutableStateOf("Bit")
+    private var mascotName by mutableStateOf("Meek")
     private var answered by mutableStateOf<AlarmResponse?>(null)
 
     private var mediaPlayer: MediaPlayer? = null
@@ -158,7 +158,7 @@ class AlarmRingActivity : ComponentActivity() {
                 return@launch
             }
             mascotName = runCatching { container.aiCoachRepository.getConfig().mascotName }
-                .getOrNull()?.ifBlank { null } ?: "Bit"
+                .getOrNull()?.ifBlank { null } ?: "Meek"
             task = container.taskRepository.getTask(loaded.taskId)
             alarm = loaded
             if (ringInApp) startRinging()

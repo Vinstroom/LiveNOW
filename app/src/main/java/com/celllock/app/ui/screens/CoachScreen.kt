@@ -120,7 +120,7 @@ fun CoachScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = uiState.config.mascotName.ifBlank { "Bit" },
+                        text = uiState.config.mascotName.ifBlank { "Meek" },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = InkPrimary
                     )
@@ -347,7 +347,7 @@ fun CoachScreen(
             ) {
                 if (inputText.isEmpty()) {
                     Text(
-                        text = "Preguntale a ${uiState.config.mascotName.ifBlank { "Bit" }}...",
+                        text = "Preguntale a ${uiState.config.mascotName.ifBlank { "Meek" }}...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkMuted
                     )

@@ -25,7 +25,10 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import com.celllock.app.ui.components.GuardRequest
 import com.celllock.app.ui.components.MascotVoice
+import com.celllock.app.ui.components.MeekPleas
+import com.celllock.app.ui.components.ProtectionGuardDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -82,6 +85,22 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showPasswordDialog by remember { mutableStateOf(false) }
     var showAiConfigDialog by remember { mutableStateOf(false) }
+    var pendingGuard by remember { mutableStateOf<GuardRequest?>(null) }
+
+    /** Lowering the repeat count weakens the gate, so it goes through Meek + password. */
+    fun requestRepeatCount(newCount: Int) {
+        val target = newCount.coerceIn(1, 10)
+        val current = uiState.config.passwordRepeatCount
+        if (target < current && uiState.hasPasswordConfigured) {
+            pendingGuard = GuardRequest(
+                pleas = MeekPleas.fewerRepeats(current, target),
+                confirmLabel = "Bajar a ${target}x",
+                onConfirmed = { viewModel.setPasswordRepeatCount(target) }
+            )
+        } else {
+            viewModel.setPasswordRepeatCount(target)
+        }
+    }
 
     val quickRepeatCounts = listOf(1, 2, 3, 5, 10)
     val repeats = uiState.config.passwordRepeatCount
@@ -128,8 +147,14 @@ fun SettingsScreen(
                     onCheckedChange = { enabled ->
                         if (enabled && !uiState.hasPasswordConfigured) {
                             showPasswordDialog = true
+                        } else if (!enabled) {
+                            pendingGuard = GuardRequest(
+                                pleas = MeekPleas.passwordOff(),
+                                confirmLabel = "Desactivar la contraseña",
+                                onConfirmed = { viewModel.setPasswordEnabled(false) }
+                            )
                         } else {
-                            viewModel.setPasswordEnabled(enabled)
+                            viewModel.setPasswordEnabled(true)
                         }
                     },
                     colors = SwitchDefaults.colors(
@@ -147,7 +172,17 @@ fun SettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showPasswordDialog = true }
+                    .clickable {
+                        if (uiState.hasPasswordConfigured) {
+                            pendingGuard = GuardRequest(
+                                pleas = MeekPleas.passwordChange(),
+                                confirmLabel = "Cambiar la contraseña",
+                                onConfirmed = { showPasswordDialog = true }
+                            )
+                        } else {
+                            showPasswordDialog = true
+                        }
+                    }
                     .padding(vertical = 13.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -164,7 +199,13 @@ fun SettingsScreen(
                         color = StatusErrorRed,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = viewModel::clearPassword)
+                            .clickable {
+                                pendingGuard = GuardRequest(
+                                    pleas = MeekPleas.passwordRemove(),
+                                    confirmLabel = "Borrar la contraseña",
+                                    onConfirmed = viewModel::clearPassword
+                                )
+                            }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -200,7 +241,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         IconButton(
-                            onClick = { viewModel.setPasswordRepeatCount(repeats - 1) },
+                            onClick = { requestRepeatCount(repeats - 1) },
                             enabled = repeats > 1,
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -220,7 +261,7 @@ fun SettingsScreen(
                             color = InkPrimary
                         )
                         IconButton(
-                            onClick = { viewModel.setPasswordRepeatCount(repeats + 1) },
+                            onClick = { requestRepeatCount(repeats + 1) },
                             enabled = repeats < 10,
                             modifier = Modifier.size(34.dp)
                         ) {
@@ -250,7 +291,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(if (selected) InkPrimary else PaperSubtle)
-                                .clickable { viewModel.setPasswordRepeatCount(count) }
+                                .clickable { requestRepeatCount(count) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
@@ -280,7 +321,17 @@ fun SettingsScreen(
                 }
                 Switch(
                     checked = uiState.config.strictDailyLimit,
-                    onCheckedChange = viewModel::setStrictDailyLimit,
+                    onCheckedChange = { strict ->
+                        if (strict) {
+                            viewModel.setStrictDailyLimit(true)
+                        } else {
+                            pendingGuard = GuardRequest(
+                                pleas = MeekPleas.strictOff(),
+                                confirmLabel = "Apagar el bloqueo estricto",
+                                onConfirmed = { viewModel.setStrictDailyLimit(false) }
+                            )
+                        }
+                    },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
                         checkedTrackColor = InkPrimary,
@@ -376,7 +427,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Voz de ${uiState.aiConfig.mascotName.ifBlank { "Bit" }}",
+                        text = "Voz de ${uiState.aiConfig.mascotName.ifBlank { "Meek" }}",
                         style = MaterialTheme.typography.titleSmall,
                         color = InkPrimary
                     )
@@ -440,19 +491,6 @@ fun SettingsScreen(
             HairlineDivider()
         }
 
-        // Achievements flat list
-        item {
-            QuietSectionLabel(
-                title = "Logros (${uiState.unlockedAchievementsCount}/${uiState.achievements.size})"
-            )
-            HairlineDivider()
-        }
-
-        items(uiState.achievements.size) { index ->
-            FlatAchievementRow(achievement = uiState.achievements[index])
-            HairlineDivider()
-        }
-
         item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
@@ -464,6 +502,13 @@ fun SettingsScreen(
                 viewModel.setPassword(newPassword)
                 showPasswordDialog = false
             }
+        )
+    }
+
+    pendingGuard?.let { request ->
+        ProtectionGuardDialog(
+            request = request,
+            onDismiss = { pendingGuard = null }
         )
     }
 

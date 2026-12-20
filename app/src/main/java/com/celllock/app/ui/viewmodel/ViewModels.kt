@@ -1057,7 +1057,7 @@ class SettingsViewModel(
                 AiCoachConfig(
                     mistralApiKey = apiKey.trim(),
                     modelId = modelId.trim().ifBlank { "deepseek-v4.1-flash-1017" },
-                    mascotName = mascotName.trim().ifBlank { "Bit" },
+                    mascotName = mascotName.trim().ifBlank { "Meek" },
                     showMascotOnGate = showOnGate
                 )
             )

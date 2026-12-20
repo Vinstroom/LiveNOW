@@ -51,6 +51,9 @@ import com.celllock.app.domain.model.MascotMood
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import com.celllock.app.ui.components.AppIcon
+import com.celllock.app.ui.components.icon
+import androidx.compose.material.icons.rounded.EmojiEvents
 import com.celllock.app.ui.components.AsciiSkyBackdrop
 import com.celllock.app.ui.components.MascotSpeechBubble
 import com.celllock.app.ui.components.CelebrationSoundPlayer
@@ -86,6 +89,8 @@ fun HomeScreen(
     onNavigateToScale: () -> Unit,
     onNavigateToCoach: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToFocus: () -> Unit = {},
+    onNavigateToAchievements: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,7 +129,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = uiState.aiConfig.mascotName.ifBlank { "Bit" },
+                                text = uiState.aiConfig.mascotName.ifBlank { "Meek" },
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = InkPrimary
                             )
@@ -227,6 +232,29 @@ fun HomeScreen(
                             SkyStatChip("Uso hoy", formatDuration(uiState.totalUsageTodaySeconds), Modifier.weight(1f))
                         }
                     }
+                }
+            }
+
+            // Focus Mode + rank shortcuts
+            item {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeShortcutTile(
+                        title = "Focus Mode",
+                        subtitle = "15–60 min sin celular",
+                        icon = com.celllock.app.domain.model.BadgeCategory.FOCUS.icon,
+                        dark = true,
+                        onClick = onNavigateToFocus,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HomeShortcutTile(
+                        title = "Logros",
+                        subtitle = "Insignias y rangos",
+                        icon = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
+                        dark = false,
+                        onClick = onNavigateToAchievements,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -572,6 +600,8 @@ private fun ActiveSessionStrip(
         ) {
             SlashTag(text = "/EN SESIÓN", color = StatusLiveGreen)
             Spacer(modifier = Modifier.width(8.dp))
+            AppIcon(packageName = session.packageName, appName = session.appName, size = 22.dp)
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = session.appName,
                 style = MaterialTheme.typography.titleSmall,
@@ -732,6 +762,8 @@ private fun HomeFlatAppRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            AppIcon(packageName = app.packageName, appName = app.appName, size = 34.dp)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = app.appName,
@@ -758,5 +790,48 @@ private fun HomeFlatAppRow(
             color = if (app.isDailyLimitReached) StatusErrorRed else InkPrimary,
             height = 3.dp
         )
+    }
+}
+
+
+@Composable
+private fun HomeShortcutTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    dark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (dark) Color(0xFF1E3A2E) else PaperSubtle)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (dark) Color(0xFF9FE0B5) else BrandVermilion,
+            modifier = Modifier.size(26.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = if (dark) Color.White else InkPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (dark) Color.White.copy(alpha = 0.7f) else InkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

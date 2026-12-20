@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Live NOW mascot "Bit": fluffy cream plush with rosy cheeks -->
+    <!-- Live NOW mascot "Meek": fluffy cream plush with rosy cheeks -->
     <path android:fillColor="#1F7A1F00" android:pathData="M39.04,82.54 a14.96,2.04 0 1,0 29.92,0 a14.96,2.04 0 1,0 -29.92,0 Z" />
     <path android:fillColor="#FFD9C6A8" android:pathData="M41.76,78.12 a5.44,4.08 0 1,0 10.88,0 a5.44,4.08 0 1,0 -10.88,0 Z M55.36,78.12 a5.44,4.08 0 1,0 10.88,0 a5.44,4.08 0 1,0 -10.88,0 Z" />
     <path android:pathData="M54,25.42 C66.24,25.42 73.72,33.58 73.72,45.14 C73.72,49.22 74.4,51.94 75.08,55.34 C77.12,62.14 77.12,70.3 72.36,74.38 C66.92,78.46 41.08,78.46 35.64,74.38 C30.88,70.3 30.88,62.14 32.92,55.34 C33.6,51.94 34.28,49.22 34.28,45.14 C34.28,33.58 41.76,25.42 54,25.42 Z">

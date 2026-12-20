@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +55,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.celllock.app.ui.components.AppIcon
 import com.celllock.app.ui.components.CleanProgressTrack
+import com.celllock.app.ui.components.GuardRequest
+import com.celllock.app.ui.components.MeekPleas
+import com.celllock.app.ui.components.ProtectionGuardDialog
 import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.QuietEmptyState
 import com.celllock.app.ui.components.formatDuration
@@ -82,6 +87,7 @@ fun AppsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var editingApp by remember { mutableStateOf<ManagedAppItem?>(null) }
+    var pendingGuard by remember { mutableStateOf<GuardRequest?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadInstalledApps(context)
@@ -200,7 +206,18 @@ fun AppsScreen(
             ) { item ->
                 FlatManagedAppRow(
                     item = item,
-                    onToggleLocked = { viewModel.toggleAppLocked(item.appInfo, item.isLocked) },
+                    onToggleLocked = {
+                        if (item.isLocked) {
+                            // Turning protection off is a loosening: Meek + password first.
+                            pendingGuard = GuardRequest(
+                                pleas = MeekPleas.pauseApp(item.appInfo.appName),
+                                confirmLabel = "Desproteger ${item.appInfo.appName}",
+                                onConfirmed = { viewModel.toggleAppLocked(item.appInfo, true) }
+                            )
+                        } else {
+                            viewModel.toggleAppLocked(item.appInfo, false)
+                        }
+                    },
                     onEditLimits = { editingApp = item }
                 )
                 HairlineDivider()
@@ -217,17 +234,50 @@ fun AppsScreen(
             initialDailyMinutes = item.lockedApp?.dailyLimitMinutes ?: 60,
             onDismiss = { editingApp = null },
             onRemove = {
-                viewModel.removeLockedApp(item.appInfo.packageName)
                 editingApp = null
+                pendingGuard = GuardRequest(
+                    pleas = MeekPleas.removeApp(item.appInfo.appName),
+                    confirmLabel = "Quitar protección",
+                    onConfirmed = { viewModel.removeLockedApp(item.appInfo.packageName) }
+                )
             },
             onSave = { sessionMinutes, dailyMinutes ->
-                viewModel.updateAppLimits(
-                    packageName = item.appInfo.packageName,
-                    sessionMinutes = sessionMinutes,
-                    dailyMinutes = dailyMinutes
-                )
                 editingApp = null
+                val save = {
+                    viewModel.updateAppLimits(
+                        packageName = item.appInfo.packageName,
+                        sessionMinutes = sessionMinutes,
+                        dailyMinutes = dailyMinutes
+                    )
+                }
+                val current = item.lockedApp
+                val raisesSession = current != null && sessionMinutes > current.sessionLimitMinutes
+                val raisesDaily = current != null && dailyMinutes > current.dailyLimitMinutes
+                if (current != null && current.isEnabled && (raisesSession || raisesDaily)) {
+                    val change = buildList {
+                        if (raisesDaily) add(
+                            "De ${formatMinutesShort(current.dailyLimitMinutes)} a ${formatMinutesShort(dailyMinutes)} por día"
+                        )
+                        if (raisesSession) add(
+                            "${if (raisesDaily) "y de" else "De"} ${formatMinutesShort(current.sessionLimitMinutes)} a ${formatMinutesShort(sessionMinutes)} por sesión"
+                        )
+                    }.joinToString(" ")
+                    pendingGuard = GuardRequest(
+                        pleas = MeekPleas.raiseLimits(item.appInfo.appName, change),
+                        confirmLabel = "Subir los límites",
+                        onConfirmed = save
+                    )
+                } else {
+                    save()
+                }
             }
+        )
+    }
+
+    pendingGuard?.let { request ->
+        ProtectionGuardDialog(
+            request = request,
+            onDismiss = { pendingGuard = null }
         )
     }
 }
@@ -259,7 +309,6 @@ private fun FlatManagedAppRow(
     onEditLimits: () -> Unit
 ) {
     val locked = item.lockedApp
-    val initial = item.appInfo.appName.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
 
     Column(
         modifier = Modifier
@@ -271,19 +320,12 @@ private fun FlatManagedAppRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (item.isLocked) InkPrimary else PaperSubtle),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initial,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (item.isLocked) PaperWhite else InkSecondary
-                )
-            }
+            AppIcon(
+                packageName = item.appInfo.packageName,
+                appName = item.appInfo.appName,
+                size = 38.dp,
+                modifier = Modifier.alpha(if (item.isLocked) 1f else 0.55f)
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 

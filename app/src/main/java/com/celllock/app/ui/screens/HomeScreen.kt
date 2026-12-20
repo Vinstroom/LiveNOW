@@ -148,8 +148,8 @@ fun HomeScreen(
                         ?: uiState.latestInsight?.message
                         ?: "¡Hola! Tocame para hablar con tu coach.",
                     mood = mood,
-                    mascotSize = 118.dp,
-                    maxLines = 7,
+                    mascotSize = 92.dp,
+                    maxLines = 4,
                     onClick = onNavigateToCoach,
                     header = {
                         Row(
@@ -194,7 +194,7 @@ fun HomeScreen(
 
             // 2. Level card on the ASCII sky & meadow landscape
             item {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -250,7 +250,7 @@ fun HomeScreen(
                             height = 8.dp
                         )
 
-                        Spacer(modifier = Modifier.height(34.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -263,6 +263,77 @@ fun HomeScreen(
                                 usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) }
                                     ?: formatDuration(uiState.totalUsageTodaySeconds),
                                 Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Body & muscle (OKOK scale)
+            item {
+                PixelSectionTitle(
+                    "Cuerpo y masa muscular",
+                    trailing = if (uiState.weighedInToday) "Balanza ›" else "Pesarme ›",
+                    trailingColor = BrandVermilion,
+                    onTrailingClick = onNavigateToScale
+                )
+                val latest = uiState.latestWeight
+                HomeCard(onClick = onNavigateToScale) {
+                    if (latest == null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(androidx.compose.material.icons.Icons.Rounded.MonitorWeight, BrandVermilion)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Conectá tu balanza OKOK", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = InkPrimary)
+                                Text(
+                                    "Peso, masa muscular y grasa directo en Live NOW.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary
+                                )
+                            }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            WhiteStatChip(
+                                label = "Peso",
+                                value = String.format(Locale.US, "%.1f", latest.weightKg),
+                                unit = "kg",
+                                delta = uiState.weightDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WhiteStatChip(
+                                label = "Músculo",
+                                value = String.format(Locale.US, "%.1f", latest.muscleMassKg),
+                                unit = "kg",
+                                delta = uiState.muscleDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
+                                deltaColor = StatusLiveGreen,
+                                modifier = Modifier.weight(1f)
+                            )
+                            WhiteStatChip(
+                                label = "Grasa",
+                                value = String.format(Locale.US, "%.1f", latest.bodyFatPercent),
+                                unit = "%",
+                                delta = "IMC " + String.format(Locale.US, "%.1f", latest.bmi),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        val trend = uiState.weightRecords.take(14).reversed().map { it.muscleMassKg }
+                        if (trend.size >= 2) {
+                            val min = trend.min()
+                            val max = trend.max()
+                            val span = (max - min).takeIf { it > 0.05 } ?: 1.0
+                            Spacer(modifier = Modifier.height(10.dp))
+                            PixelColumns(
+                                values = trend.map { (0.25 + 0.75 * (it - min) / span).toFloat() },
+                                height = 34.dp,
+                                columnGap = 4.dp,
+                                trackColor = Hairline
+                            ) { i -> if (i == trend.lastIndex) StatusLiveGreen else InkPrimary.copy(alpha = 0.55f) }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "músculo · últimos ${trend.size} pesajes",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                color = InkMuted
                             )
                         }
                     }
@@ -380,77 +451,6 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = InkPrimary
                         )
-                    }
-                }
-            }
-
-            // Body & muscle (OKOK scale)
-            item {
-                PixelSectionTitle(
-                    "Cuerpo y masa muscular",
-                    trailing = if (uiState.weighedInToday) "Balanza ›" else "Pesarme ›",
-                    trailingColor = BrandVermilion,
-                    onTrailingClick = onNavigateToScale
-                )
-                val latest = uiState.latestWeight
-                HomeCard(onClick = onNavigateToScale) {
-                    if (latest == null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconTile(androidx.compose.material.icons.Icons.Rounded.MonitorWeight, BrandVermilion)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Conectá tu balanza OKOK", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = InkPrimary)
-                                Text(
-                                    "Peso, masa muscular y grasa directo en Live NOW.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary
-                                )
-                            }
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            WhiteStatChip(
-                                label = "Peso",
-                                value = String.format(Locale.US, "%.1f", latest.weightKg),
-                                unit = "kg",
-                                delta = uiState.weightDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            WhiteStatChip(
-                                label = "Músculo",
-                                value = String.format(Locale.US, "%.1f", latest.muscleMassKg),
-                                unit = "kg",
-                                delta = uiState.muscleDeltaKg?.let { String.format(Locale.US, "%+.1f", it) },
-                                deltaColor = StatusLiveGreen,
-                                modifier = Modifier.weight(1f)
-                            )
-                            WhiteStatChip(
-                                label = "Grasa",
-                                value = String.format(Locale.US, "%.1f", latest.bodyFatPercent),
-                                unit = "%",
-                                delta = "IMC " + String.format(Locale.US, "%.1f", latest.bmi),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        val trend = uiState.weightRecords.take(14).reversed().map { it.muscleMassKg }
-                        if (trend.size >= 2) {
-                            val min = trend.min()
-                            val max = trend.max()
-                            val span = (max - min).takeIf { it > 0.05 } ?: 1.0
-                            Spacer(modifier = Modifier.height(14.dp))
-                            PixelColumns(
-                                values = trend.map { (0.25 + 0.75 * (it - min) / span).toFloat() },
-                                height = 56.dp,
-                                columnGap = 4.dp,
-                                trackColor = Hairline
-                            ) { i -> if (i == trend.lastIndex) StatusLiveGreen else InkPrimary.copy(alpha = 0.55f) }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                "músculo · últimos ${trend.size} pesajes",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                                color = InkMuted
-                            )
-                        }
                     }
                 }
             }

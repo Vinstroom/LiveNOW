@@ -271,7 +271,7 @@ fun FocusScreen(
                             .background(PaperWhite)
                             .padding(4.dp)
                     ) {
-                        BadgeEmblem(tier = focusBadge.tier, icon = BadgeCategory.FOCUS.icon, size = 60.dp)
+                        com.celllock.app.ui.components.PixelBadge(tier = focusBadge.tier, category = BadgeCategory.FOCUS, size = 60.dp)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -187,45 +188,6 @@ fun FoodScreen(
         }
 
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF1E3A2E))
-                    .clickable {
-                        val type = if (isToday) MealType.forHour(LocalTime.now().hour)
-                        else MealType.entries.firstOrNull { it !in loggedTypes } ?: MealType.SNACK
-                        capture = CaptureRequest(type, autoListen = true)
-                    }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF9FE0B5)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color(0xFF1E3A2E), modifier = Modifier.size(26.dp))
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Contale a Meek qué comiste",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = PaperWhite
-                    )
-                    Text(
-                        "\"Desayuné 3 huevos fritos, 2 tostadas y un café con 2 cucharadas de azúcar\"",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PaperWhite.copy(alpha = 0.85f),
-                        maxLines = 2
-                    )
-                }
-            }
-        }
 
         MealType.entries.forEach { type ->
             item(key = "meal_${type.id}") {
@@ -235,6 +197,7 @@ fun FoodScreen(
                     target = targets?.forMeal(type),
                     reminder = reminders.find { it.type == type },
                     onAdd = { capture = CaptureRequest(type, autoListen = true) },
+                    onWrite = { capture = CaptureRequest(type, autoListen = false) },
                     onDeleteMeal = { mealToDelete = it },
                     onToggleReminder = { r, on -> scope.launch { food.setReminder(type, on, r.hour, r.minute) } },
                     onPickTime = { r ->
@@ -417,6 +380,7 @@ private fun MealCard(
     target: NutritionFacts?,
     reminder: MealReminder?,
     onAdd: () -> Unit,
+    onWrite: () -> Unit,
     onDeleteMeal: (Meal) -> Unit,
     onToggleReminder: (MealReminder, Boolean) -> Unit,
     onPickTime: (MealReminder) -> Unit
@@ -457,6 +421,17 @@ private fun MealCard(
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PaperWhite)
+                    .clickable(onClick = onWrite),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Keyboard, contentDescription = "Escribirle a Meek", tint = InkPrimary, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(6.dp))
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -607,29 +582,100 @@ private fun WeekKcalChart(
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        PixelColumns(
-            values = values.map { (it / max).toFloat() },
-            height = 92.dp,
-            columnGap = 10.dp,
-            trackColor = PaperHover
-        ) { i ->
-            when (NutritionRules.level(values[i], target, 0.12)) {
-                IntakeLevel.OK -> StatusLiveGreen
-                IntakeLevel.HIGH -> StatusWarnAmber
-                IntakeLevel.LOW -> if (i == selectedIndex) InkPrimary else InkPrimary.copy(alpha = 0.45f)
-            }
-        }
+        KcalTowers(values = values, target = target, max = max, selectedIndex = selectedIndex)
         Spacer(modifier = Modifier.height(4.dp))
         PixelColumnLabels(
             labels = days.map { it.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale("es", "AR")).uppercase() },
             selectedIndex = selectedIndex,
             onSelect = { onSelect(days[it]) }
         )
+        Spacer(modifier = Modifier.height(10.dp))
+        // Legend: the scale every tower is painted with (share of the daily target)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            KcalScale.forEach { (_, color) ->
+                Box(modifier = Modifier.weight(1f).height(8.dp).background(color))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(top = 3.dp)) {
+            listOf("poco", "cerca", "meta", "de más").forEachIndexed { i, label ->
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 9.sp),
+                    color = InkMuted,
+                    textAlign = when (i) {
+                        0 -> androidx.compose.ui.text.style.TextAlign.Start
+                        3 -> androidx.compose.ui.text.style.TextAlign.End
+                        else -> androidx.compose.ui.text.style.TextAlign.Center
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
         Text(
-            "■ verde = cerca de ${target.roundToInt()} kcal  ■ ámbar = te pasaste",
+            "▬ línea = tu meta de ${target.roundToInt()} kcal",
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
             color = InkMuted,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = 4.dp)
         )
+    }
+}
+
+/** (share of daily target, colour) bands, cold → hot. Each tower cell takes the band of its height. */
+private val KcalScale = listOf(
+    0.25 to Color(0xFF9AD4F5),
+    0.50 to Color(0xFF5DB7E8),
+    0.75 to Color(0xFF4DB6A0),
+    0.92 to Color(0xFF63BE5A),
+    1.08 to Color(0xFF3E9E44),
+    1.18 to Color(0xFFF2C14E),
+    1.30 to Color(0xFFF08C3A),
+    Double.MAX_VALUE to Color(0xFFE5533D)
+)
+
+private fun kcalColor(shareOfTarget: Double): Color =
+    KcalScale.first { shareOfTarget <= it.first }.second
+
+/** Pixel towers whose cells are coloured by how far up the daily target they reach, with a target line. */
+@Composable
+private fun KcalTowers(values: List<Double>, target: Double, max: Double, selectedIndex: Int?) {
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(110.dp)
+    ) {
+        if (values.isEmpty()) return@Canvas
+        val gap = 10.dp.toPx()
+        val colW = (size.width - gap * (values.size - 1)) / values.size
+        val cellGap = 1.5.dp.toPx()
+        val cell = colW.coerceAtMost(14.dp.toPx())
+        val rows = kotlin.math.floor((size.height + cellGap) / (cell + cellGap)).toInt().coerceAtLeast(1)
+        val xPad = (colW - cell) / 2f
+        values.forEachIndexed { i, v ->
+            val lit = if (v <= 0.0) 0 else kotlin.math.ceil((v / max).coerceIn(0.0, 1.0) * rows).toInt().coerceAtLeast(1)
+            val dim = selectedIndex != null && i != selectedIndex
+            for (r in 0 until rows) {
+                val y = size.height - (r + 1) * cell - r * cellGap
+                val cellKcal = (r + 0.5) / rows * max
+                val color = if (r < lit) kcalColor(cellKcal / target) else PaperHover
+                drawRect(
+                    color = color,
+                    alpha = if (r < lit && dim) 0.55f else 1f,
+                    topLeft = androidx.compose.ui.geometry.Offset(i * (colW + gap) + xPad, y),
+                    size = androidx.compose.ui.geometry.Size(cell, cell)
+                )
+            }
+        }
+        // Target line, drawn as pixel dashes
+        val ty = size.height - (target / max).toFloat() * size.height
+        val dash = 6.dp.toPx()
+        var x = 0f
+        while (x < size.width) {
+            drawRect(
+                color = InkPrimary,
+                topLeft = androidx.compose.ui.geometry.Offset(x, ty - 1.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(dash, 2.dp.toPx())
+            )
+            x += dash * 2
+        }
     }
 }

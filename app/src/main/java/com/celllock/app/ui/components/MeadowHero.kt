@@ -1,5 +1,6 @@
 package com.celllock.app.ui.components
 
+import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,7 +56,11 @@ class MeadowSpeech(
     val mood: MascotMood,
     val name: String = "Meek",
     val onClick: (() -> Unit)? = null,
-    val headerExtras: (@Composable RowScope.() -> Unit)? = null
+    val headerExtras: (@Composable RowScope.() -> Unit)? = null,
+    /** Shows a translucent hanger at Meek's top-left that opens the wardrobe. */
+    val onOpenWardrobe: (() -> Unit)? = null,
+    /** Drive Meek's mouth from outside (e.g. the Coach chat); the bubble then shows [message] statically. */
+    val talking: Boolean? = null
 )
 
 /**
@@ -190,7 +195,7 @@ fun MeadowTopAction(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun MeadowMeekRow(speech: MeadowSpeech, mascotSize: Dp, markerModifier: Modifier) {
-    val talk = rememberMascotSpeech(speech.message)
+    val talk = rememberMascotSpeech(speech.message, enabled = speech.talking == null)
     var expanded by remember(speech.message) { mutableStateOf(false) }
     var overflowing by remember(speech.message) { mutableStateOf(false) }
     val onTap = { if (talk.isTalking) talk.skip() else speech.onClick?.invoke() ?: Unit }
@@ -200,13 +205,31 @@ private fun MeadowMeekRow(speech: MeadowSpeech, mascotSize: Dp, markerModifier: 
             CellLockMascot(
                 mood = speech.mood,
                 size = mascotSize,
-                talking = talk.isTalking,
+                talking = speech.talking ?: talk.isTalking,
                 modifier = Modifier.clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onTap
                 )
             )
+            speech.onOpenWardrobe?.let { openWardrobe ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color(0x66FFFFFF))
+                        .clickable(onClick = openWardrobe),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Checkroom,
+                        contentDescription = "Vestir a Meek",
+                        tint = MeadowInk.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.width(6.dp))
         Column(

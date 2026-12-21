@@ -142,9 +142,9 @@ fun BadgeUnlockCelebration(
                             }
                         }
                     }
-                    BadgeEmblem(
+                    PixelBadge(
                         tier = hero.tier,
-                        icon = hero.category.icon,
+                        category = hero.category,
                         size = 180.dp,
                         modifier = Modifier.graphicsLayer {
                             scaleX = pop.value
@@ -171,7 +171,7 @@ fun BadgeUnlockCelebration(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         best.drop(1).forEach { unlock ->
-                            BadgeEmblem(tier = unlock.tier, icon = unlock.category.icon, size = 52.dp)
+                            PixelBadge(tier = unlock.tier, category = unlock.category, size = 52.dp)
                         }
                     }
                 }
@@ -190,6 +190,13 @@ fun BadgeUnlockCelebration(
                     color = Color(0xFF16A34A),
                     textAlign = TextAlign.Center
                 )
+                val rewards = remember(unlocks) {
+                    unlocks.flatMap { com.celllock.app.domain.model.WearItem.rewardsFor(it.category, it.tier.level) }
+                }
+                if (rewards.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    WardrobeRewardStrip(rewards)
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 Button(
                     onClick = onDismiss,

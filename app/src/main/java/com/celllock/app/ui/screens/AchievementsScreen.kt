@@ -1,10 +1,7 @@
 package com.celllock.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,41 +32,52 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.celllock.app.domain.CellLockAppProvider
 import com.celllock.app.domain.model.Achievement
+import com.celllock.app.domain.model.BadgeCategory
 import com.celllock.app.domain.model.BadgeRules
 import com.celllock.app.domain.model.BadgeStatus
 import com.celllock.app.domain.model.BadgeTier
 import com.celllock.app.domain.model.MascotMood
-import com.celllock.app.ui.components.BadgeEmblem
-import com.celllock.app.ui.components.CleanProgressTrack
-import com.celllock.app.ui.components.HairlineDivider
-import com.celllock.app.ui.components.MascotSpeechBubble
-import com.celllock.app.ui.components.QuietSectionLabel
+import com.celllock.app.domain.model.WardrobeRules
+import com.celllock.app.domain.model.WearItem
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowInk
+import com.celllock.app.ui.components.MeadowSpeech
+import com.celllock.app.ui.components.MeekWardrobe
+import com.celllock.app.ui.components.MeekWardrobeDialog
+import com.celllock.app.ui.components.PixelBadge
+import com.celllock.app.ui.components.PixelCard
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.SkyChip
 import com.celllock.app.ui.components.SlashTag
+import com.celllock.app.ui.components.WardrobeItemTile
 import com.celllock.app.ui.components.dark
-import com.celllock.app.ui.components.icon
 import com.celllock.app.ui.components.light
+import com.celllock.app.ui.theme.BrandVermilion
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.InkMuted
 import com.celllock.app.ui.theme.InkPrimary
 import com.celllock.app.ui.theme.InkSecondary
 import com.celllock.app.ui.theme.MonoFont
-import com.celllock.app.ui.theme.PaperHover
-import com.celllock.app.ui.theme.PaperSubtle
 import com.celllock.app.ui.theme.PaperWhite
 import com.celllock.app.ui.theme.StatusLiveGreen
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val PrizeGreen = Color(0xFF1E3A2E)
+private val PrizeBg = Color(0xFFE3F4E8)
+
 @Composable
-fun AchievementsScreen(modifier: Modifier = Modifier) {
+fun AchievementsScreen(modifier: Modifier = Modifier, onOpenMenu: () -> Unit = {}) {
     val context = LocalContext.current
     val container = remember(context) { (context.applicationContext as CellLockAppProvider).appContainer }
     val statusesFlow = remember(container) { container.badgeManager.observeStatuses() }
@@ -76,13 +85,18 @@ fun AchievementsScreen(modifier: Modifier = Modifier) {
     val classicFlow = remember(container) { container.gamificationRepository.observeAchievements() }
     val classic by classicFlow.collectAsState(initial = emptyList())
     var ladderFor by remember { mutableStateOf<BadgeStatus?>(null) }
+    var showWardrobe by remember { mutableStateOf(false) }
+    remember(context) { MeekWardrobe.ensureLoaded(context) }
+    val outfit = MeekWardrobe.outfit
 
     val overallLevel = BadgeRules.overallLevel(statuses)
     val overallTier = BadgeTier.forLevel(overallLevel)
     val earnedCount = statuses.sumOf { it.level }
     val totalCount = statuses.size * BadgeTier.entries.size
+    val clothesUnlocked = WardrobeRules.unlockedCount(statuses)
+    val clothesTotal = WearItem.entries.size
 
-    // Meek points at the rank that is closest to unlocking.
+    // Meek points at the rank that is closest to unlocking (and the clothes it gives).
     val closest = statuses.filter { !it.isMaxed }.maxByOrNull { it.progressToNext }
     val meekLine = when {
         statuses.isEmpty() -> "Cargando tus insignias..."
@@ -90,43 +104,132 @@ fun AchievementsScreen(modifier: Modifier = Modifier) {
         else -> {
             val next = closest.nextTier!!
             val missing = (closest.nextThreshold ?: 0) - closest.value
+            val prize = WearItem.rewardsFor(closest.category, next.level).firstOrNull()
             "${if (missing == 1) "Te falta" else "Te faltan"} ${closest.category.amountLabel(missing)} para " +
-                "${closest.category.rankTitle(next.level)} · ${next.displayName}. ¡Vamos!"
+                "${closest.category.rankTitle(next.level)} · ${next.displayName}" +
+                (prize?.let { " y me gano: ${it.displayName.lowercase()}. ¡Dale!" } ?: ". ¡Vamos!")
         }
+    }
+
+    // Unlocked clothes first, then the ones closest to unlocking.
+    val wardrobeOrder = remember(statuses) {
+        WearItem.entries.sortedWith(
+            compareByDescending<WearItem> { WardrobeRules.isUnlocked(it, statuses) }
+                .thenBy { it.level - (statuses.find { s -> s.category == it.category }?.level ?: 0) }
+        )
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)
     ) {
         item {
-            OverallRankCard(
-                tier = overallTier,
-                earned = earnedCount,
-                total = totalCount
+            MeadowHero(
+                title = "Logros",
+                onOpenMenu = onOpenMenu,
+                speech = MeadowSpeech(
+                    message = meekLine,
+                    mood = MascotMood.PROUD,
+                    onClick = { showWardrobe = true },
+                    onOpenWardrobe = { showWardrobe = true }
+                ),
+                sky = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PixelBadge(
+                            tier = overallTier,
+                            category = BadgeCategory.LEVEL,
+                            size = 78.dp,
+                            showNumeral = false
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "RANGO GENERAL",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                color = MeadowInk.copy(alpha = 0.85f)
+                            )
+                            Text(
+                                text = (overallTier?.displayName ?: "Sin rango").uppercase(),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = MonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    shadow = Shadow(color = Color(0x66FFFFFF), offset = Offset(0f, 3f), blurRadius = 0f)
+                                ),
+                                color = MeadowInk,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            PixelProgress(
+                                fraction = if (totalCount > 0) earnedCount.toFloat() / totalCount else 0f,
+                                color = PrizeGreen,
+                                trackColor = Color(0x80FFFFFF),
+                                segments = 30,
+                                height = 8.dp
+                            )
+                        }
+                    }
+                },
+                ground = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkyChip("Rangos", "$earnedCount/$totalCount", Modifier.weight(1f))
+                        SkyChip("Prendas", "$clothesUnlocked/$clothesTotal", Modifier.weight(1f))
+                        SkyChip("Puestas", "${outfit.items.size}", Modifier.weight(1f))
+                    }
+                }
+            )
+        }
+
+        item {
+            PixelSectionTitle(
+                "Armario de Meek",
+                trailing = "Vestir ›",
+                trailingColor = BrandVermilion,
+                onTrailingClick = { showWardrobe = true }
             )
         }
         item {
-            MascotSpeechBubble(text = meekLine, mood = MascotMood.PROUD, mascotSize = 92.dp, maxLines = 4)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(wardrobeOrder, key = { it.id }) { item ->
+                    val unlocked = WardrobeRules.isUnlocked(item, statuses)
+                    WardrobeItemTile(
+                        item = item,
+                        unlocked = unlocked,
+                        worn = outfit.wearing(item),
+                        onClick = if (unlocked) ({ MeekWardrobe.toggle(context, item) }) else ({ showWardrobe = true }),
+                        modifier = Modifier.width(108.dp),
+                        mascotSize = 60.dp
+                    )
+                }
+            }
         }
+
         item {
-            QuietSectionLabel(title = "Insignias")
+            PixelSectionTitle("Insignias", trailing = "$earnedCount / $totalCount")
         }
         items(statuses, key = { it.category.id }) { status ->
             BadgeCategoryCard(status = status, onClick = { ladderFor = status })
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         if (classic.isNotEmpty()) {
             item {
-                QuietSectionLabel(title = "Hitos (${classic.count { it.isUnlocked }}/${classic.size})")
-                HairlineDivider()
-            }
-            items(classic, key = { "classic_${it.id}" }) { achievement ->
-                ClassicAchievementRow(achievement)
-                HairlineDivider()
+                PixelSectionTitle("Hitos", trailing = "${classic.count { it.isUnlocked }} / ${classic.size}")
+                PixelCard {
+                    classic.forEachIndexed { index, achievement ->
+                        if (index > 0) {
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                                    .height(1.dp)
+                                    .background(Hairline)
+                            )
+                        }
+                        ClassicAchievementRow(achievement)
+                    }
+                }
             }
         }
         item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -137,47 +240,8 @@ fun AchievementsScreen(modifier: Modifier = Modifier) {
         val live = statuses.find { it.category == status.category } ?: status
         BadgeLadderDialog(status = live, onDismiss = { ladderFor = null })
     }
-}
-
-@Composable
-private fun OverallRankCard(tier: BadgeTier?, earned: Int, total: Int) {
-    val dark = tier?.dark ?: Color(0xFF6B7280)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF0B1220), dark.copy(alpha = 0.95f), Color(0xFF0B1220))))
-            .border(1.dp, (tier?.light ?: Color.White).copy(alpha = 0.4f), RoundedCornerShape(22.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BadgeEmblem(tier = tier, size = 124.dp, showNumeral = false, icon = com.celllock.app.domain.model.BadgeCategory.LEVEL.icon)
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "RANGO GENERAL",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                color = Color.White.copy(alpha = 0.75f)
-            )
-            Text(
-                text = tier?.displayName ?: "Sin rango",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            CleanProgressTrack(
-                progress = if (total > 0) earned.toFloat() / total else 0f,
-                color = tier?.light ?: Color.White,
-                trackColor = Color.White.copy(alpha = 0.25f),
-                height = 6.dp
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "$earned de $total rangos desbloqueados",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f)
-            )
-        }
+    if (showWardrobe) {
+        MeekWardrobeDialog(statuses = statuses, onDismiss = { showWardrobe = false })
     }
 }
 
@@ -185,70 +249,75 @@ private fun OverallRankCard(tier: BadgeTier?, earned: Int, total: Int) {
 private fun BadgeCategoryCard(status: BadgeStatus, onClick: () -> Unit) {
     val tier = status.tier
     val next = status.nextTier
-    val tint = tier?.light ?: PaperHover
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.45f), PaperSubtle, PaperSubtle)))
-            .border(1.dp, (tier?.dark ?: Hairline).copy(alpha = if (tier != null) 0.25f else 1f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BadgeEmblem(tier = tier, icon = status.category.icon, size = 88.dp)
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = tier?.displayName?.uppercase() ?: "SIN RANGO",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                color = tier?.dark ?: InkMuted
-            )
-            Text(
-                text = status.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = InkPrimary
-            )
-            Text(
-                text = status.category.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = InkSecondary,
-                maxLines = 2
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    CleanProgressTrack(
-                        progress = status.progressToNext,
-                        color = (next ?: tier)?.dark ?: InkPrimary,
-                        trackColor = Color.White,
-                        height = 6.dp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+    val nextPrize = next?.let { WearItem.rewardsFor(status.category, it.level).firstOrNull() }
+    PixelCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PixelBadge(tier = tier, category = status.category, size = 76.dp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "▚ " + (tier?.displayName?.uppercase() ?: "SIN RANGO"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = tier?.dark ?: InkMuted
+                )
+                Text(
+                    text = status.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = InkPrimary
+                )
+                Text(
+                    text = status.category.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary,
+                    maxLines = 2
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PixelProgress(
+                    fraction = status.progressToNext,
+                    color = (next ?: tier)?.dark ?: InkPrimary,
+                    trackColor = PaperWhite,
+                    segments = 20,
+                    height = 7.dp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (next == null) {
-                            "${status.category.formatValue(status.value)} · rango máximo"
+                            "${status.category.formatValue(status.value)} · máximo"
                         } else {
                             "${status.value} / ${status.category.formatValue(status.nextThreshold ?: 0)}"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                        color = InkMuted
+                        color = InkMuted,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                if (next != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        BadgeEmblem(tier = next, size = 34.dp, showNumeral = false, animated = false)
+                    if (next != null) {
                         Text(
-                            text = next.displayName,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "→ ${next.displayName}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                             color = next.dark
                         )
                     }
                 }
+                if (nextPrize != null) {
+                    PrizeTag("+ prenda: ${nextPrize.displayName}", Modifier.padding(top = 4.dp))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun PrizeTag(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+        color = PrizeGreen,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(PrizeBg)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
@@ -260,7 +329,11 @@ private fun BadgeLadderDialog(status: BadgeStatus, onDismiss: () -> Unit) {
         shape = RoundedCornerShape(22.dp),
         title = {
             Column {
-                Text(status.category.title, style = MaterialTheme.typography.titleLarge, color = InkPrimary)
+                Text(
+                    text = "▚ " + status.category.title.uppercase(),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = InkPrimary
+                )
                 Text(
                     text = "${status.category.description} Hoy: ${status.category.formatValue(status.value)}.",
                     style = MaterialTheme.typography.bodySmall,
@@ -279,16 +352,23 @@ private fun BadgeLadderDialog(status: BadgeStatus, onDismiss: () -> Unit) {
                     val unlocked = status.level >= tier.level
                     val unlock = status.unlocks.find { it.tier == tier }
                     val threshold = status.category.thresholds[tier.ordinal]
+                    val prizes = WearItem.rewardsFor(status.category, tier.level)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (unlocked) tier.light.copy(alpha = 0.25f) else Color.Transparent)
-                            .alpha(if (unlocked) 1f else 0.55f)
+                            .alpha(if (unlocked) 1f else 0.6f)
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BadgeEmblem(tier = tier, icon = status.category.icon, size = 54.dp, showNumeral = false, animated = false)
+                        PixelBadge(
+                            tier = tier,
+                            category = status.category,
+                            size = 50.dp,
+                            showNumeral = false,
+                            animated = false
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -305,6 +385,12 @@ private fun BadgeLadderDialog(status: BadgeStatus, onDismiss: () -> Unit) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InkMuted
                             )
+                            if (prizes.isNotEmpty()) {
+                                PrizeTag(
+                                    "+ prenda: " + prizes.joinToString(", ") { it.displayName },
+                                    Modifier.padding(top = 2.dp)
+                                )
+                            }
                         }
                         if (unlocked) SlashTag(text = "/LISTO", color = StatusLiveGreen)
                     }
@@ -323,7 +409,7 @@ private fun ClassicAchievementRow(achievement: Achievement) {
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (achievement.isUnlocked) 1f else 0.5f)
-            .padding(vertical = 12.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -331,16 +417,14 @@ private fun ClassicAchievementRow(achievement: Achievement) {
             Text(text = achievement.description, style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Box {
-            if (achievement.isUnlocked) {
-                SlashTag(text = "/LISTO", color = StatusLiveGreen)
-            } else {
-                Text(
-                    text = "+${achievement.xpBonus} XP",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                    color = InkMuted
-                )
-            }
+        if (achievement.isUnlocked) {
+            SlashTag(text = "/LISTO", color = StatusLiveGreen)
+        } else {
+            Text(
+                text = "+${achievement.xpBonus} XP",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkMuted
+            )
         }
     }
 }

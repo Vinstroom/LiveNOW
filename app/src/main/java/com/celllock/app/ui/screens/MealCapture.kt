@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -133,8 +134,12 @@ fun MealCaptureDialog(
         }
     }
 
+    val textFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) {
-        if (autoListen) listen()
+        if (autoListen) listen() else runCatching {
+            kotlinx.coroutines.delay(250)
+            textFocus.requestFocus()
+        }
     }
 
     Dialog(
@@ -227,10 +232,12 @@ fun MealCaptureDialog(
                         OutlinedTextField(
                             value = text,
                             onValueChange = { text = it },
-                            label = { Text("…o escribilo acá") },
+                            label = { Text(if (autoListen) "…o escribilo acá" else "Escribí qué ${type.pastVerb}") },
                             minLines = 3,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(textFocus)
                         )
                     }
 

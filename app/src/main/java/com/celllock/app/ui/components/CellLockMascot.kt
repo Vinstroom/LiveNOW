@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.celllock.app.domain.model.MascotMood
+import com.celllock.app.domain.model.MeekOutfit
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
@@ -69,8 +71,12 @@ fun CellLockMascot(
     mood: MascotMood = MascotMood.HAPPY,
     size: Dp = 44.dp,
     modifier: Modifier = Modifier,
-    talking: Boolean = false
+    talking: Boolean = false,
+    /** Override for previews (wardrobe tiles); null = whatever Meek is wearing right now. */
+    outfit: MeekOutfit? = null
 ) {
+    val context = LocalContext.current
+    val worn = outfit ?: remember(context) { MeekWardrobe.ensureLoaded(context) }.let { MeekWardrobe.outfit }
     val infinite = rememberInfiniteTransition(label = "bit_float")
     val bob by infinite.animateFloat(
         initialValue = -1f,
@@ -160,6 +166,7 @@ fun CellLockMascot(
                                         talking = talking,
                                         mouthOpen = mouthOpen
                                     )
+                                    drawMeekOutfit(u = u, outfit = worn)
                                 }
                             }
                         }

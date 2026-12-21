@@ -1,5 +1,7 @@
 package com.celllock.app.ui.navigation
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -267,7 +269,10 @@ fun CellLockAppScaffold(
                 CellLockDestination.ALARMS,
                 CellLockDestination.MESSAGES,
                 CellLockDestination.SCALE,
-                CellLockDestination.APPS
+                CellLockDestination.APPS,
+                CellLockDestination.ACHIEVEMENTS,
+                CellLockDestination.COACH,
+                CellLockDestination.SETTINGS
             )
             val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
             Surface(
@@ -379,10 +384,10 @@ fun CellLockAppScaffold(
                             FocusScreen(onOpenAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) }, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.ACHIEVEMENTS.route) {
-                            AchievementsScreen()
+                            AchievementsScreen(onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.COACH.route) {
-                            CoachScreen(viewModel = coachViewModel)
+                            CoachScreen(viewModel = coachViewModel, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.SCALE.route) {
                             ScaleScreen(viewModel = scaleViewModel, onOpenMenu = openMenu)
@@ -414,6 +419,7 @@ fun CellLockAppScaffold(
                         }
                         composable(CellLockDestination.SETTINGS.route) {
                             SettingsScreen(
+                                onOpenMenu = openMenu,
                                 viewModel = settingsViewModel,
                                 onRequestNotificationPermission = onRequestNotificationPermission
                             )
@@ -732,18 +738,22 @@ private fun GroveSideMenu(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Level card: a tiny pixel sky, same language as Home's level hero
+            // Level card: a tiny pixel meadow, same language as Home's level hero
+            var levelHorizonPx by remember { mutableFloatStateOf(-1f) }
+            val levelCardCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
+                    .onGloballyPositioned { levelCardCoords[0] = it }
                     .clickable { onNavigate(CellLockDestination.HOME) }
             ) {
-                com.celllock.app.ui.components.AsciiSkyBackdrop(
+                // Same animated pixel meadow as Home's level hero
+                com.celllock.app.ui.components.PixelMeadowScene(
                     modifier = Modifier.matchParentSize(),
-                    horizon = 0.5f
+                    horizonPx = levelHorizonPx
                 )
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
@@ -768,19 +778,22 @@ private fun GroveSideMenu(
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = MonoFont,
                                     fontWeight = FontWeight.Bold,
-                                    shadow = com.celllock.app.ui.components.SkyHeadlineShadow
+                                    shadow = androidx.compose.ui.graphics.Shadow(
+                                        color = Color(0x66FFFFFF),
+                                        offset = androidx.compose.ui.geometry.Offset(0f, 2f),
+                                        blurRadius = 0f
+                                    )
                                 ),
-                                color = PaperWhite,
+                                color = com.celllock.app.ui.components.MeadowInk,
                                 maxLines = 1
                             )
                             Text(
                                 text = "$xp / $xpNextLevel XP",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = MonoFont,
-                                    fontWeight = FontWeight.SemiBold,
-                                    shadow = com.celllock.app.ui.components.SkyHeadlineShadow
+                                    fontWeight = FontWeight.Bold
                                 ),
-                                color = PaperWhite,
+                                color = com.celllock.app.ui.components.MeadowInk,
                                 maxLines = 1
                             )
                         }
@@ -794,11 +807,22 @@ private fun GroveSideMenu(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    // The meadow starts right under the title row; the XP bar sits on the grass
+                    Spacer(
+                        modifier = Modifier
+                            .height(14.dp)
+                            .onGloballyPositioned { c ->
+                                val card = levelCardCoords[0]
+                                if (card != null && card.isAttached && c.isAttached) {
+                                    val y = card.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero).y + c.size.height - 10f
+                                    if (kotlin.math.abs(y - levelHorizonPx) > 0.5f) levelHorizonPx = y
+                                }
+                            }
+                    )
                     com.celllock.app.ui.components.PixelProgress(
                         fraction = xpFraction,
-                        color = PaperWhite,
-                        trackColor = Color(0x4DFFFFFF),
+                        color = Color(0xFF1E3A2E),
+                        trackColor = Color(0x99FFFFFF),
                         segments = 20,
                         height = 6.dp
                     )

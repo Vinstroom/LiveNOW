@@ -58,7 +58,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.celllock.app.domain.model.Achievement
 import com.celllock.app.enforcement.PermissionHelper
 import com.celllock.app.ui.components.HairlineDivider
-import com.celllock.app.ui.components.QuietSectionLabel
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowInk
+import com.celllock.app.ui.components.MeadowSpeech
+import com.celllock.app.ui.components.PixelCard
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.SkyChip
+import com.celllock.app.domain.model.MascotMood
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
 import com.celllock.app.ui.components.QuietXpTag
 import com.celllock.app.ui.components.SlashTag
 import com.celllock.app.ui.theme.BrandVermilion
@@ -79,7 +89,8 @@ import com.celllock.app.ui.viewmodel.SettingsViewModel
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onRequestNotificationPermission: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenMenu: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -104,16 +115,35 @@ fun SettingsScreen(
 
     val quickRepeatCounts = listOf(1, 2, 3, 5, 10)
     val repeats = uiState.config.passwordRepeatCount
+    val perms = uiState.permissionStatus
+    val permissionsGranted = listOf(
+        perms.isAccessibilityEnabled,
+        perms.hasOverlayPermission,
+        perms.hasUsageStatsPermission,
+        perms.hasNotificationPermission
+    ).count { it }
+    val passwordOn = uiState.hasPasswordConfigured && uiState.config.isPasswordEnabled
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)
     ) {
+        item {
+            SecurityHero(
+                onOpenMenu = onOpenMenu,
+                permissionsGranted = permissionsGranted,
+                passwordOn = passwordOn,
+                strict = uiState.config.strictDailyLimit,
+                repeats = repeats,
+                mascotName = uiState.aiConfig.mascotName.ifBlank { "Meek" }
+            )
+        }
+
         // Password section — completely flat, hairline-divided
         item {
-            QuietSectionLabel(
+            SettingsHeader(
                 title = "Contraseña del bloqueo",
                 trailing = {
                     SlashTag(
@@ -122,7 +152,7 @@ fun SettingsScreen(
                     )
                 }
             )
-            HairlineDivider()
+            PixelCard {
 
             Row(
                 modifier = Modifier
@@ -159,9 +189,9 @@ fun SettingsScreen(
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
-                        checkedTrackColor = InkPrimary,
+                        checkedTrackColor = SecurityGreen,
                         uncheckedThumbColor = InkSecondary,
-                        uncheckedTrackColor = PaperHover,
+                        uncheckedTrackColor = PaperWhite,
                         uncheckedBorderColor = HairlineStrong
                     )
                 )
@@ -290,7 +320,7 @@ fun SettingsScreen(
                             color = if (selected) PaperWhite else InkSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) InkPrimary else PaperSubtle)
+                                .background(if (selected) SecurityGreen else PaperWhite)
                                 .clickable { requestRepeatCount(count) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         )
@@ -334,19 +364,19 @@ fun SettingsScreen(
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
-                        checkedTrackColor = InkPrimary,
+                        checkedTrackColor = SecurityGreen,
                         uncheckedThumbColor = InkSecondary,
-                        uncheckedTrackColor = PaperHover,
+                        uncheckedTrackColor = PaperWhite,
                         uncheckedBorderColor = HairlineStrong
                     )
                 )
             }
-            HairlineDivider()
+            }
         }
 
         // Mistral AI Coach section
         item {
-            QuietSectionLabel(
+            SettingsHeader(
                 title = "Coach IA · Mistral",
                 trailing = {
                     SlashTag(
@@ -355,7 +385,7 @@ fun SettingsScreen(
                     )
                 }
             )
-            HairlineDivider()
+            PixelCard {
 
             Row(
                 modifier = Modifier
@@ -408,9 +438,9 @@ fun SettingsScreen(
                     onCheckedChange = viewModel::setShowMascotOnGate,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
-                        checkedTrackColor = InkPrimary,
+                        checkedTrackColor = SecurityGreen,
                         uncheckedThumbColor = InkSecondary,
-                        uncheckedTrackColor = PaperHover,
+                        uncheckedTrackColor = PaperWhite,
                         uncheckedBorderColor = HairlineStrong
                     )
                 )
@@ -446,19 +476,24 @@ fun SettingsScreen(
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PaperWhite,
-                        checkedTrackColor = InkPrimary,
+                        checkedTrackColor = SecurityGreen,
                         uncheckedThumbColor = InkSecondary,
-                        uncheckedTrackColor = PaperHover,
+                        uncheckedTrackColor = PaperWhite,
                         uncheckedBorderColor = HairlineStrong
                     )
                 )
             }
-            HairlineDivider()
+            }
         }
 
         // Android Permissions flat list
         item {
-            QuietSectionLabel(title = "Permisos de Android")
+            SettingsHeader(title = "Permisos de Android", trailing = {
+                SlashTag(
+                    text = "/$permissionsGranted DE 4",
+                    color = if (permissionsGranted == 4) StatusLiveGreen else BrandVermilion
+                )
+            })
             HairlineDivider()
 
             FlatPermissionRow(
@@ -467,7 +502,7 @@ fun SettingsScreen(
                 granted = uiState.permissionStatus.isAccessibilityEnabled,
                 onClick = { PermissionHelper.openAccessibilitySettings(context) }
             )
-            HairlineDivider()
+            PixelCard {
             FlatPermissionRow(
                 title = "Mostrar sobre otras apps",
                 subtitle = "Despliega la compuerta de bloqueo al instante",
@@ -488,7 +523,7 @@ fun SettingsScreen(
                 granted = uiState.permissionStatus.hasNotificationPermission,
                 onClick = onRequestNotificationPermission
             )
-            HairlineDivider()
+            }
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -799,6 +834,106 @@ private fun PasswordSetupDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancelar", color = InkSecondary)
+            }
+        }
+    )
+}
+
+private val SecurityGreen = Color(0xFF1E3A2E)
+
+/** Pixel-style section header ("▚ CONTRASEÑA DEL BLOQUEO" + tag). */
+@Composable
+private fun SettingsHeader(title: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "▚ " + title.uppercase(),
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+            color = InkPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke()
+    }
+}
+
+/** Meadow hero: how protected you are (permissions, password, strict limit) + Meek's advice. */
+@Composable
+private fun SecurityHero(
+    onOpenMenu: () -> Unit,
+    permissionsGranted: Int,
+    passwordOn: Boolean,
+    strict: Boolean,
+    repeats: Int,
+    mascotName: String
+) {
+    val score = permissionsGranted + (if (passwordOn) 1 else 0) + (if (strict) 1 else 0)
+    val maxScore = 6
+    val missing = 4 - permissionsGranted
+    val line = when {
+        permissionsGranted == 0 -> "Todavía no tengo ningún permiso. Activalos abajo y empiezo a cuidarte."
+        missing > 0 -> "Me ${if (missing == 1) "falta 1 permiso" else "faltan $missing permisos"} para cuidarte al 100%. Tocá los que dicen Activar."
+        !passwordOn -> "Todo conectado. Poné una contraseña así no me apagás en un momento de debilidad."
+        !strict -> "Estás bien protegido. Si querés ir en serio, prendé el bloqueo estricto."
+        else -> "Fortaleza total: permisos, contraseña y bloqueo estricto. Acá no pasa nadie."
+    }
+    val label = when {
+        score >= maxScore -> "BLINDADO"
+        score >= 4 -> "BIEN"
+        else -> "A MEDIAS"
+    }
+    MeadowHero(
+        title = "Seguridad",
+        onOpenMenu = onOpenMenu,
+        speech = MeadowSpeech(
+            message = line,
+            mood = if (score >= maxScore) MascotMood.PROUD else MascotMood.STRICT,
+            name = mascotName
+        ),
+        sky = {
+            Text(
+                text = "NIVEL DE PROTECCIÓN",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = MeadowInk.copy(alpha = 0.85f)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "$score/$maxScore",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = MonoFont,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(color = Color(0x66FFFFFF), offset = Offset(0f, 3f), blurRadius = 0f)
+                    ),
+                    color = MeadowInk,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = MeadowInk,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xD9FFFFFF))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            PixelProgress(
+                fraction = score / maxScore.toFloat(),
+                color = SecurityGreen,
+                trackColor = Color(0x80FFFFFF),
+                segments = 30,
+                height = 8.dp
+            )
+        },
+        ground = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkyChip("Permisos", "$permissionsGranted/4", Modifier.weight(1f))
+                SkyChip("Contraseña", if (passwordOn) "ON" else "OFF", Modifier.weight(1f))
+                SkyChip("Repeticiones", "${repeats}x", Modifier.weight(1f))
             }
         }
     )

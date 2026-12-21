@@ -140,6 +140,7 @@ fun HomeScreen(
     val focusStats by focusStatsFlow.collectAsState(initial = com.celllock.app.domain.model.FocusStats())
     val activeApps = uiState.lockedApps.filter { it.isEnabled }
     var confettiBurstKey by remember { mutableIntStateOf(0) }
+    var showWardrobe by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -173,6 +174,7 @@ fun HomeScreen(
                     refreshing = uiState.isRefreshingInsight,
                     onRefresh = viewModel::refreshAiInsight,
                     onOpenCoach = onNavigateToCoach,
+                    onOpenWardrobe = { showWardrobe = true },
                     streak = "${uiState.progress.currentStreakDays}d",
                     resisted = "${uiState.progress.totalResistedOpens}",
                     usageToday = usageToday?.totalMs?.takeIf { it > 0 }?.let { com.celllock.app.usage.UsageTracker.formatMs(it) }
@@ -457,6 +459,13 @@ fun HomeScreen(
 
         ConfettiBurstOverlay(burstKey = confettiBurstKey)
     }
+
+    if (showWardrobe) {
+        com.celllock.app.ui.components.MeekWardrobeDialog(
+            statuses = badgeStatuses,
+            onDismiss = { showWardrobe = false }
+        )
+    }
 }
 
 @Composable
@@ -473,6 +482,7 @@ private fun HomeMeadowHero(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenCoach: () -> Unit,
+    onOpenWardrobe: () -> Unit,
     streak: String,
     resisted: String,
     usageToday: String
@@ -487,6 +497,7 @@ private fun HomeMeadowHero(
             mood = mood,
             name = mascotName,
             onClick = onOpenCoach,
+            onOpenWardrobe = onOpenWardrobe,
             headerExtras = {
                 Spacer(modifier = Modifier.width(6.dp))
                 SlashTag(

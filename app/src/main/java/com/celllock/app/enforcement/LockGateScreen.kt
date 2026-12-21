@@ -68,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.shadow
@@ -164,14 +166,9 @@ internal fun LockGateScreen(
     var mascotName by remember(request.requestNonce) { mutableStateOf("Meek") }
     var mascotInsight by remember(request.requestNonce) { mutableStateOf<AiCoachInsight?>(null) }
     var weighedTodayState by remember(request.requestNonce) { mutableStateOf(true) }
-    // Ticks every 15 s so Meek's line keeps changing while you are on the gate.
-    var meekTick by remember(request.requestNonce) { mutableIntStateOf(0) }
-    LaunchedEffect(request.requestNonce) {
-        while (true) {
-            delay(15_000L)
-            meekTick++
-        }
-    }
+    // One phrasing per gate opening: Meek only changes his line when something actually
+    // changes (a task ticked, next stage, password typed), never on a timer.
+    val meekVariant = remember(request.requestNonce) { kotlin.random.Random.nextInt(0, 1000) }
 
     var activeStages by remember(request.requestNonce) { mutableStateOf<List<GateStage>>(emptyList()) }
     var currentStageIndex by remember(request.requestNonce) { mutableIntStateOf(0) }
@@ -429,7 +426,7 @@ internal fun LockGateScreen(
                                         passwordDone = passwordCompletedCount,
                                         passwordTotal = gateConfig.passwordRepeatCount,
                                         aiInsight = mascotInsight,
-                                        tick = meekTick
+                                        tick = meekVariant
                                     )
                                     MeadowSpeech(message = line.message, mood = line.mood, name = mascotName)
                                 } else null,
@@ -941,121 +938,125 @@ private fun PasswordVerificationStage(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val currentStepDisplay = (completedCount + 1).coerceAtMost(totalRequired)
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(250)
+        runCatching { focus.requestFocus() }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(PaperSubtle)
+                .padding(16.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "Contraseña",
-                style = MaterialTheme.typography.headlineMedium,
-                color = InkPrimary
-            )
-
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "▚ CONTRASEÑA",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = InkPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$currentStepDisplay / $totalRequired",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1E3A2E))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
-
             Text(
-                text = "Confirmación $currentStepDisplay de $totalRequired",
-                style = MaterialTheme.typography.bodyMedium,
+                text = if (totalRequired > 1) "Escribila $totalRequired veces seguidas para entrar." else "Escribila para entrar.",
+                style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary
             )
+            Spacer(modifier = Modifier.height(12.dp))
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Clean minimal step dots
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Pixel steps: one square per confirmation
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(totalRequired) { idx ->
                     val done = idx < completedCount
                     val active = idx == completedCount
                     Box(
                         modifier = Modifier
-                            .width(if (active) 24.dp else 8.dp)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .weight(1f)
+                            .height(8.dp)
                             .background(
                                 when {
-                                    done -> StatusLiveGreen
-                                    active -> InkPrimary
+                                    done -> Color(0xFF3E9E44)
+                                    active -> Color(0xFF1E3A2E)
                                     else -> Hairline
                                 }
                             )
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Spacer(modifier = Modifier.height(26.dp))
-
-            OutlinedTextField(
-                value = input,
-                onValueChange = onInputChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Ingresá tu contraseña") },
-                singleLine = true,
-                isError = errorText != null,
-                shape = RoundedCornerShape(12.dp),
-                visualTransformation = if (passwordVisible) {
-                    VisualTransformation.None
-                } else {
-                    PasswordVisualTransformation()
-                },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Mostrar",
-                            tint = InkMuted
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PaperWhite)
+                    .border(
+                        width = 2.dp,
+                        color = if (errorText != null) StatusErrorRed else Color(0xFF1E3A2E).copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f).padding(vertical = 14.dp)) {
+                    if (input.isEmpty()) {
+                        Text(
+                            text = "Tu contraseña",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFont),
+                            color = InkMuted
                         )
                     }
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = InkPrimary,
-                    unfocusedBorderColor = HairlineStrong,
-                    errorBorderColor = StatusErrorRed,
-                    focusedLabelColor = InkPrimary,
-                    unfocusedLabelColor = InkSecondary,
-                    cursorColor = InkPrimary,
-                    focusedTextColor = InkPrimary,
-                    unfocusedTextColor = InkPrimary
-                )
-            )
-
-            AnimatedVisibility(visible = errorText != null) {
-                Text(
-                    text = errorText.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StatusErrorRed,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = input,
+                        onValueChange = onInputChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = MonoFont,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                            letterSpacing = 2.sp
+                        ),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(InkPrimary),
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focus)
+                    )
+                }
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "Mostrar",
+                        tint = InkMuted
+                    )
+                }
             }
 
+            AnimatedVisibility(visible = errorText != null) {
+                GateNote(text = errorText.orEmpty(), color = StatusErrorRed, bg = Color(0xFFFDECEA))
+            }
             AnimatedVisibility(visible = showSuccessFlash && errorText == null) {
-                Text(
-                    text = "Correcto. Seguí con la próxima confirmación.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StatusLiveGreen,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
+                GateNote(text = "✓ Correcta. Una más.", color = Color(0xFF1E3A2E), bg = Color(0xFFE3F4E8))
             }
         }
 
@@ -1069,39 +1070,31 @@ private fun PasswordVerificationStage(
     }
 }
 
-/** Stage CTA: dark green pixel button; soft grey while disabled. */
+@Composable
+private fun GateNote(text: String, color: Color, bg: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+        color = color,
+        modifier = Modifier
+            .padding(top = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    )
+}
+
+/** Stage CTA: inferno pixel button (lava, flames, embers); dimmed while disabled. Exits keep the meadow. */
 @Composable
 private fun GateCtaButton(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .gatePressable(enabled = enabled, base = if (enabled) Color(0xFF1E3A2E) else PaperSubtle, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (enabled) Color(0xFF9FE0B5) else Hairline),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "▶",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (enabled) Color(0xFF1E3A2E) else InkMuted
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-            color = if (enabled) PaperWhite else InkMuted,
-            modifier = Modifier.weight(1f)
-        )
-        Text("›", style = MaterialTheme.typography.titleLarge, color = if (enabled) Color(0xFF9FE0B5) else InkMuted)
-    }
+    // Going forward means entering the blocked app: the button is a pit of lava, no Meek.
+    com.celllock.app.ui.components.MeadowButton(
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        scene = com.celllock.app.ui.components.ButtonScene.INFERNO
+    )
 }
 
 /** Gate version of the Home meadow: app icon + name on the sky, Meek on the grass. */
@@ -1202,32 +1195,7 @@ private fun GateStageStrip(stages: List<GateStage>, currentStageIndex: Int) {
 /** Dark primary action, same family as the Focus/Alimentación CTAs. */
 @Composable
 private fun GatePrimaryButton(text: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .gatePressable(enabled = true, base = Color(0xFF1E3A2E), onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF9FE0B5)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("⌂", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color(0xFF1E3A2E))
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-            color = PaperWhite,
-            modifier = Modifier.weight(1f)
-        )
-        Text("›", style = MaterialTheme.typography.titleLarge, color = Color(0xFF9FE0B5))
-    }
+    com.celllock.app.ui.components.MeadowButton(text = text, onClick = onClick)
 }
 
 @Composable
@@ -1431,7 +1399,7 @@ private fun Modifier.gatePressable(enabled: Boolean, base: Color, onClick: () ->
 
 /**
  * What Meek says on the gate. It reacts to the current stage and to what you just did
- * (ticking a task, reading a message, typing the password) and rotates every [tick].
+ * (ticking a task, reading a message, typing the password). [tick] only picks the phrasing.
  */
 private fun gateMeekLine(
     stage: GateStage?,

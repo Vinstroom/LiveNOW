@@ -311,9 +311,11 @@ fun PixelStepSlider(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    labelFor: (Int) -> String = { it.toString() }
+    labelFor: (Int) -> String = { it.toString() },
+    showLabel: (Int) -> Boolean = { true }
 ) {
     if (options.size < 2) return
+    val labeled = options.withIndex().filter { showLabel(it.value) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val index = options.indexOf(selected).coerceAtLeast(0)
     val fraction by androidx.compose.animation.core.animateFloatAsState(
@@ -359,7 +361,7 @@ fun PixelStepSlider(
                 )
             }
             // stop ticks
-            for (i in options.indices) {
+            for ((i, _) in labeled) {
                 val cx = thumb / 2f + usable * i / options.lastIndex
                 drawRect(Color(0x99FFFFFF), Offset(cx - 1.5.dp.toPx(), top - 5.dp.toPx()), Size(3.dp.toPx(), 3.dp.toPx()))
             }
@@ -372,7 +374,7 @@ fun PixelStepSlider(
         }
         androidx.compose.ui.layout.Layout(
             content = {
-                options.forEachIndexed { i, option ->
+                labeled.forEach { (i, option) ->
                     Text(
                         text = labelFor(option),
                         style = MaterialTheme.typography.labelSmall.copy(
@@ -396,8 +398,8 @@ fun PixelStepSlider(
             val usable = width - thumb
             val height = placeables.maxOfOrNull { it.height } ?: 0
             layout(width, height) {
-                placeables.forEachIndexed { i, p ->
-                    val cx = thumb / 2 + usable * i / options.lastIndex
+                placeables.forEachIndexed { k, p ->
+                    val cx = thumb / 2 + usable * labeled[k].index / options.lastIndex
                     p.placeRelative((cx - p.width / 2).coerceIn(0, (width - p.width).coerceAtLeast(0)), 0)
                 }
             }

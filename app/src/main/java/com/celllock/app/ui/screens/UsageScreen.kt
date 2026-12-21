@@ -1,5 +1,8 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowSpeech
+import com.celllock.app.ui.components.MeadowDayPicker
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,6 +99,7 @@ private val CategoryColors = listOf(
 @Composable
 fun UsageScreen(
     onOpenApps: () -> Unit,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -176,9 +180,36 @@ fun UsageScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            val currentDay = day
+            val insight = remember(currentDay, apps, average, selected) {
+                if (currentDay != null && currentDay.totalMs > 0) usageInsight(currentDay, apps, average, selected == today) else null
+            }
+            UsageHero(
+                day = currentDay,
+                average = average,
+                previous = previous,
+                isToday = selected == today,
+                syncing = syncing,
+                days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } },
+                selected = selected,
+                onSelect = { selected = it },
+                onOpenMenu = onOpenMenu,
+                speech = insight?.let {
+                    MeadowSpeech(
+                        message = it,
+                        mood = when {
+                            average > 0 && currentDay!!.totalMs > average * 1.2 -> MascotMood.STRICT
+                            average > 0 && currentDay!!.totalMs < average * 0.85 -> MascotMood.PROUD
+                            else -> MascotMood.THINKING
+                        }
+                    )
+                }
+            )
+        }
         if (!hasPermission) {
             item {
                 Column(
@@ -201,48 +232,9 @@ fun UsageScreen(
             }
         }
 
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items((6 downTo 0).map { today.minusDays(it.toLong()) }) { date ->
-                    val isSel = date == selected
-                    val label = when (date) {
-                        today -> "Hoy"
-                        today.minusDays(1) -> "Ayer"
-                        else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es", "AR"))
-                            .replaceFirstChar { it.uppercase() }.trimEnd('.') + " ${date.dayOfMonth}"
-                    }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSel) PaperWhite else InkSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSel) InkPrimary else PaperSubtle)
-                            .clickable { selected = date }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-            }
-        }
 
-        item {
-            UsageHero(day = day, average = average, previous = previous, isToday = selected == today, syncing = syncing)
-        }
 
         if (day != null && day!!.totalMs > 0) {
-            item {
-                val insight = remember(day, apps, average, selected) { usageInsight(day!!, apps, average, selected == today) }
-                MascotSpeechBubble(
-                    text = insight,
-                    mood = when {
-                        average > 0 && day!!.totalMs > average * 1.2 -> MascotMood.STRICT
-                        average > 0 && day!!.totalMs < average * 0.85 -> MascotMood.PROUD
-                        else -> MascotMood.THINKING
-                    },
-                    mascotSize = 92.dp,
-                    maxLines = 6
-                )
-            }
 
             item {
                 val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
@@ -292,8 +284,26 @@ fun UsageScreen(
 }
 
 @Composable
-private fun UsageHero(day: UsageDay?, average: Long, previous: UsageDay?, isToday: Boolean, syncing: Boolean) {
-    PixelSkyCard(horizon = 0.76f) {
+private fun UsageHero(
+    day: UsageDay?,
+    average: Long,
+    previous: UsageDay?,
+    isToday: Boolean,
+    syncing: Boolean,
+    days: List<LocalDate>,
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    onOpenMenu: () -> Unit,
+    speech: MeadowSpeech?
+) {
+    MeadowHero(
+        title = "Uso del teléfono",
+        onOpenMenu = onOpenMenu,
+        mascotSize = 92.dp,
+        speech = speech,
+        sky = {
+        MeadowDayPicker(days = days, selected = selected, onSelect = onSelect)
+        Spacer(modifier = Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (isToday) "EN PANTALLA · HOY" else "EN PANTALLA",
@@ -343,7 +353,8 @@ private fun UsageHero(day: UsageDay?, average: Long, previous: UsageDay?, isToda
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        },
+        ground = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SkyChip("Desbloqueos", day?.unlocks?.toString() ?: "—", Modifier.weight(1f))
             SkyChip("Aperturas", day?.launches?.toString() ?: "—", Modifier.weight(1f))
@@ -356,7 +367,8 @@ private fun UsageHero(day: UsageDay?, average: Long, previous: UsageDay?, isToda
                 Modifier.weight(1f)
             )
         }
-    }
+            }
+    )
 }
 
 @Composable

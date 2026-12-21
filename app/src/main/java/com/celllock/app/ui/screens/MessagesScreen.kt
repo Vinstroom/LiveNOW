@@ -1,5 +1,7 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowTopAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +82,7 @@ import kotlin.math.roundToInt
 fun MessagesScreen(
     viewModel: MessagesViewModel,
     addTrigger: Int = 0,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -101,11 +104,20 @@ fun MessagesScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp)
     ) {
         // Hero: the gate sequence on the pixel sky
         item {
-            PixelSkyCard(horizon = 0.56f) {
+            MeadowHero(
+                title = "Mensajes",
+                onOpenMenu = onOpenMenu,
+                action = {
+                    MeadowTopAction("+ Nuevo") {
+                        editingMessage = null
+                        showDialog = true
+                    }
+                },
+                sky = {
                 Text(
                     text = "MENSAJES · ANTES DE ENTRAR",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
@@ -166,7 +178,8 @@ fun MessagesScreen(
                         labelFor = { "${it}s" }
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                },
+                ground = {
                 SkyActionBlock(
                     title = "Nuevo mensaje",
                     subtitle = "se lee y se espera antes de abrir",
@@ -176,7 +189,8 @@ fun MessagesScreen(
                         showDialog = true
                     }
                 )
-            }
+                            }
+            )
         }
 
         if (uiState.messages.isEmpty()) {

@@ -1,5 +1,7 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -80,6 +82,7 @@ import java.util.Locale
 @Composable
 fun FocusScreen(
     onOpenAchievements: () -> Unit,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -111,46 +114,21 @@ fun FocusScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            MascotSpeechBubble(
-                text = "Elegí cuánto tiempo querés desaparecer del celular. Yo cuido la puerta: " +
-                    "ninguna app se abre hasta que termine.",
-                mood = MascotMood.THINKING,
-                mascotSize = 104.dp,
-                maxLines = 5
-            )
-        }
-
-        if (!accessibilityOn) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(StatusErrorRed.copy(alpha = 0.08f))
-                        .clickable { PermissionHelper.openAccessibilitySettings(context) }
-                        .padding(14.dp)
-                ) {
-                    Text(
-                        text = "Activá el Servicio de Accesibilidad",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = StatusErrorRed
-                    )
-                    Text(
-                        text = "Sin él, Focus Mode no puede bloquear las apps. Tocá para activarlo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
-                    )
-                }
-            }
-        }
-
         // Duration picker on the pixel sky (same language as Alimentación / Uso)
         item {
-            PixelSkyCard(horizon = 0.6f) {
+            MeadowHero(
+                title = "Focus Mode",
+                onOpenMenu = onOpenMenu,
+                mascotSize = 92.dp,
+                speech = MeadowSpeech(
+                    message = "Elegí cuánto tiempo querés desaparecer del celular. Yo cuido la puerta: " +
+                        "ninguna app se abre hasta que termine.",
+                    mood = MascotMood.THINKING
+                ),
+                sky = {
                 Text(
                     text = "FOCUS MODE · ELEGÍ TIEMPO",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
@@ -158,8 +136,8 @@ fun FocusScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    SkyHeadline(text = "$selected", fontSize = 48)
-                    Text(
+                    SkyHeadline(text = if (selected < 60) "$selected" else FocusRules.formatDuration(selected), fontSize = 48)
+                    if (selected < 60) Text(
                         text = " min",
                         style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                         color = PaperWhite,
@@ -175,10 +153,11 @@ fun FocusScreen(
                     options = FocusRules.DURATIONS,
                     selected = selected,
                     onSelect = { selected = it },
-                    labelFor = { "$it'" }
+                    labelFor = { if (it < 60) "$it'" else FocusRules.formatDuration(it).replace(" ", "") },
+                    showLabel = { it == 5 || it % 30 == 0 }
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                // Start: a white "meadow" block, same family as the sky chips
+                },
+                ground = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -210,14 +189,15 @@ fun FocusScreen(
                             color = InkPrimary
                         )
                         Text(
-                            text = if (accessibilityOn) "solo inicio y llamadas · $selected min" else "activá Accesibilidad primero",
+                            text = if (accessibilityOn) "solo inicio y llamadas · ${FocusRules.formatDuration(selected)}" else "activá Accesibilidad primero",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                             color = InkMuted
                         )
                     }
                     Text(text = "›", style = MaterialTheme.typography.titleLarge, color = InkMuted)
                 }
-            }
+                            }
+            )
             Text(
                 text = "Salir antes pide tu contraseña y cuesta el doble del XP que ibas a ganar.",
                 style = MaterialTheme.typography.bodySmall,
@@ -225,6 +205,32 @@ fun FocusScreen(
                 modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp)
             )
         }
+
+
+        if (!accessibilityOn) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(StatusErrorRed.copy(alpha = 0.08f))
+                        .clickable { PermissionHelper.openAccessibilitySettings(context) }
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = "Activá el Servicio de Accesibilidad",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = StatusErrorRed
+                    )
+                    Text(
+                        text = "Sin él, Focus Mode no puede bloquear las apps. Tocá para activarlo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
+            }
+        }
+
 
         item {
             PixelSectionTitle("Tu foco", trailing = "total")
@@ -359,10 +365,10 @@ fun FocusScreen(
             containerColor = PaperWhite,
             shape = RoundedCornerShape(22.dp),
             icon = { CellLockMascot(mood = MascotMood.STRICT, size = 96.dp) },
-            title = { Text("¿Listo para $selected min?", color = InkPrimary) },
+            title = { Text("¿Listo para ${FocusRules.formatDuration(selected)}?", color = InkPrimary) },
             text = {
                 Text(
-                    text = "Durante $selected minutos no vas a poder abrir ninguna app (las llamadas sí). " +
+                    text = "Durante ${FocusRules.formatDuration(selected)} no vas a poder abrir ninguna app (las llamadas sí). " +
                         "Si terminás ganás ${FocusRules.rewardXp(selected)} XP. " +
                         "Si te rendís, perdés ${FocusRules.penaltyXp(selected)} XP.",
                     color = InkSecondary

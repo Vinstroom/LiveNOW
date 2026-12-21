@@ -46,7 +46,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import com.celllock.app.ui.components.PixelMeadowScene
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowInk
+import com.celllock.app.ui.components.MeadowSpeech
 import com.celllock.app.ui.components.SpeechText
 import com.celllock.app.ui.components.rememberMascotSpeech
 import com.celllock.app.ui.components.CellLockMascot
@@ -475,72 +477,44 @@ private fun HomeMeadowHero(
     resisted: String,
     usageToday: String
 ) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    var horizonPx by remember { mutableFloatStateOf(-1f) }
-    val coordsHolder = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }
-    val feetSinkPx = with(density) { 14.dp.toPx() }
-    fun updateHorizon() {
-        val hero = coordsHolder[0] ?: return
-        val meek = coordsHolder[1] ?: return
-        if (!hero.isAttached || !meek.isAttached) return
-        val y = hero.localPositionOf(meek, Offset.Zero).y + meek.size.height - feetSinkPx
-        if (kotlin.math.abs(y - horizonPx) > 0.5f) horizonPx = y
-    }
-    val speech = rememberMascotSpeech(message)
-    var expanded by remember(message) { mutableStateOf(false) }
-    var overflowing by remember(message) { mutableStateOf(false) }
-    val ink = Color(0xFF12324A)
-
-    Box(
-        modifier = Modifier
-            // Full-bleed: break out of the list's 20dp side padding
-            .layout { measurable, constraints ->
-                val extra = 40.dp.roundToPx()
-                val width = constraints.maxWidth + extra
-                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-            }
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .onGloballyPositioned { coordsHolder[0] = it; updateHorizon() }
-    ) {
-        PixelMeadowScene(modifier = Modifier.matchParentSize(), horizonPx = horizonPx)
-
-        Column(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp)
-        ) {
-            // Menu button + screen title, drawn on the sky
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .offset(x = (-8).dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    val ink = MeadowInk
+    MeadowHero(
+        title = "Inicio",
+        onOpenMenu = onOpenMenu,
+        mascotSize = 104.dp,
+        speech = MeadowSpeech(
+            message = message,
+            mood = mood,
+            name = mascotName,
+            onClick = onOpenCoach,
+            headerExtras = {
+                Spacer(modifier = Modifier.width(6.dp))
+                SlashTag(
+                    text = if (hasAi) "/IA" else "/LOCAL",
+                    color = if (hasAi) StatusLiveGreen else InkMuted
+                )
+                Spacer(modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onOpenMenu),
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !refreshing, onClick = onRefresh),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Menu,
-                        contentDescription = "Abrir menú",
-                        tint = ink,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    if (refreshing) {
+                        CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Actualizar análisis",
+                            tint = InkMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Inicio",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = ink
-                )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            // Level — top of the sky
+        ),
+        sky = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "NIVEL $level",
@@ -570,101 +544,15 @@ private fun HomeMeadowHero(
                 segments = 30,
                 height = 8.dp
             )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Middle band — Meek stands on the meadow, speech bubble floats in the sky
-            Row(verticalAlignment = Alignment.Bottom) {
-                Box(
-                    // Meek's feet define where the meadow starts (they sink a bit into the grass)
-                    modifier = Modifier.onGloballyPositioned { coordsHolder[1] = it; updateHorizon() }
-                ) {
-                    CellLockMascot(
-                        mood = mood,
-                        size = 104.dp,
-                        talking = speech.isTalking,
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null
-                        ) { if (speech.isTalking) speech.skip() else onOpenCoach() }
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(bottom = 30.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xF2FFFFFF))
-                        .clickable { if (speech.isTalking) speech.skip() else onOpenCoach() }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = mascotName.uppercase(),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                            color = ink
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        SlashTag(
-                            text = if (hasAi) "/IA" else "/LOCAL",
-                            color = if (hasAi) StatusLiveGreen else InkMuted
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !refreshing, onClick = onRefresh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (refreshing) {
-                                CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = "Actualizar análisis",
-                                    tint = InkMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                    SpeechText(
-                        speech = speech,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkPrimary,
-                        maxLines = if (expanded) Int.MAX_VALUE else 4,
-                        onOverflowChange = { if (!expanded) overflowing = it }
-                    )
-                    if (overflowing || expanded) {
-                        Text(
-                            text = if (expanded) "ver menos ▴" else "ver más ▾",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                            color = InkSecondary,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    speech.skip()
-                                    expanded = !expanded
-                                }
-                                .padding(vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Stats on the meadow
+        },
+        ground = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SkyChip("Racha", streak, Modifier.weight(1f))
                 SkyChip("Resistidas", resisted, Modifier.weight(1f))
                 SkyChip("Uso hoy", usageToday, Modifier.weight(1f))
             }
         }
-    }
+    )
 }
 
 /** Subtle rounded card used across Home (same as the Alimentación meal cards). */

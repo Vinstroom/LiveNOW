@@ -1,5 +1,12 @@
 package com.celllock.app.enforcement
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.foundation.layout.ColumnScope
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowInk
+import com.celllock.app.ui.components.MeadowSpeech
+import com.celllock.app.ui.components.PixelProgress
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -327,10 +334,8 @@ internal fun LockGateScreen(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .imePadding(),
             color = PaperWhite
         ) {
             AnimatedContent(
@@ -384,59 +389,31 @@ internal fun LockGateScreen(
 
                     GateScreenMode.PIPELINE -> {
                         val currentStage = activeStages.getOrNull(currentStageIndex)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 22.dp, vertical = 20.dp)
-                        ) {
-                            GateTopHeader(
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            GateHero(
                                 appName = lockedApp?.appName ?: request.appName,
                                 packageName = request.packageName,
-                                isDemo = isDemo,
-                                stages = activeStages,
-                                currentStageIndex = currentStageIndex,
-                                lastAwardedXp = lastAwardedXp
-                            )
-
-                            if (showMascotOnGate && mascotInsight != null) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(PaperSubtle)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val gateSpeech = rememberMascotSpeech(
-                                        "${mascotName}: ${mascotInsight?.message.orEmpty()}"
-                                    )
-                                    CellLockMascot(
+                                tag = when {
+                                    lastAwardedXp != null -> "+${lastAwardedXp} XP"
+                                    isDemo -> "DEMO"
+                                    else -> null
+                                },
+                                tagColor = if (lastAwardedXp != null) StatusLiveGreen else InkMuted,
+                                speech = if (showMascotOnGate && mascotInsight != null) {
+                                    MeadowSpeech(
+                                        message = mascotInsight?.message.orEmpty(),
                                         mood = mascotInsight?.mood ?: MascotMood.STRICT,
-                                        size = 64.dp,
-                                        talking = gateSpeech.isTalking
+                                        name = mascotName
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    // Full message, never ellipsized: scrolls inside a capped box if it is long
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(max = 150.dp)
-                                            .verticalScroll(rememberScrollState())
-                                    ) {
-                                        SpeechText(
-                                            speech = gateSpeech,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = InkSecondary
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-                            HairlineDivider()
-                            Spacer(modifier = Modifier.height(16.dp))
-
+                                } else null,
+                                sky = { GateStageStrip(stages = activeStages, currentStageIndex = currentStageIndex) }
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 8.dp)
+                            ) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -588,10 +565,11 @@ internal fun LockGateScreen(
                                     .height(44.dp)
                             ) {
                                 Text(
-                                    text = if (canEarnResistXp) "Cerrar app (+25 XP)" else "Cerrar app",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    text = if (canEarnResistXp) "Cerrar app · +25 XP" else "Cerrar app",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                                     color = InkSecondary
                                 )
+                            }
                             }
                         }
                     }
@@ -699,39 +677,53 @@ private fun DailyTasksStage(
             verticalAlignment = Alignment.Bottom
         ) {
             Text(
-                text = "Tareas de hoy",
-                style = MaterialTheme.typography.headlineMedium,
+                text = "▚ TAREAS DE HOY",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
                 color = InkPrimary
             )
             Text(
                 text = "$completedCount/${tasks.size}",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                 color = if (allCompleted) StatusLiveGreen else InkMuted
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        CleanProgressTrack(
-            progress = if (tasks.isEmpty()) 1f else completedCount.toFloat() / tasks.size.toFloat(),
+        PixelProgress(
+            fraction = if (tasks.isEmpty()) 1f else completedCount.toFloat() / tasks.size.toFloat(),
             color = if (allCompleted) StatusLiveGreen else InkPrimary,
-            height = 3.dp
+            trackColor = Hairline,
+            segments = tasks.size.coerceIn(4, 24),
+            height = 7.dp
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(PaperSubtle)
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 4.dp)
         ) {
-            tasks.forEach { task ->
+            tasks.forEachIndexed { i, task ->
+                if (i > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Hairline)
+                    )
+                }
                 GateFlatTaskRow(
                     task = task,
                     onClick = { onToggleTask(task) }
                 )
-                HairlineDivider()
             }
+        }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -748,25 +740,11 @@ private fun DailyTasksStage(
             )
         }
 
-        Button(
-            onClick = onContinue,
+        GateCtaButton(
+            text = if (canContinue) "Continuar" else "Completá tus tareas",
             enabled = canContinue,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkPrimary,
-                contentColor = PaperWhite,
-                disabledContainerColor = PaperHover,
-                disabledContentColor = InkMuted
-            )
-        ) {
-            Text(
-                text = "Continuar",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            )
-        }
+            onClick = onContinue
+        )
     }
 }
 
@@ -780,14 +758,14 @@ private fun GateFlatTaskRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(21.dp)
-                .clip(CircleShape)
-                .background(if (checked) InkPrimary else HairlineStrong),
+                .size(24.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (checked) StatusLiveGreen else PaperWhite),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
@@ -795,14 +773,7 @@ private fun GateFlatTaskRow(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "Completada",
                     tint = PaperWhite,
-                    modifier = Modifier.size(13.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(PaperWhite)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -829,8 +800,9 @@ private fun GateFlatTaskRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        QuietXpTag(
-            xp = task.xpReward,
+        Text(
+            text = "+${task.xpReward} XP",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
             color = if (checked) StatusLiveGreen else InkMuted
         )
     }
@@ -873,58 +845,59 @@ private fun TimedMessagesStage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Mensaje ${safeIndex + 1} de ${messages.size}",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = InkMuted
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = currentMessage.text,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Medium
-                ),
+                text = "▚ MENSAJE ${safeIndex + 1} DE ${messages.size}",
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
                 color = InkPrimary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(34.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            CountdownRing(
-                remainingSeconds = remainingSeconds,
-                totalSeconds = totalWait.coerceAtLeast(1),
-                size = 136.dp
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(PaperSubtle)
+                    .padding(horizontal = 18.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = currentMessage.text,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        lineHeight = 29.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = InkPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = if (remainingSeconds > 0) "${remainingSeconds}s" else "✓",
+                    style = MaterialTheme.typography.displaySmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = if (remainingSeconds > 0) InkPrimary else StatusLiveGreen
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PixelProgress(
+                    fraction = if (totalWait <= 0) 1f else 1f - remainingSeconds.toFloat() / totalWait,
+                    color = if (remainingSeconds > 0) InkPrimary else StatusLiveGreen,
+                    trackColor = Hairline,
+                    segments = 24,
+                    height = 8.dp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Button(
-            onClick = onNext,
+        GateCtaButton(
+            text = when {
+                !isReady -> "Esperá ${remainingSeconds}s"
+                isLastMessage -> "Continuar"
+                else -> "Siguiente mensaje"
+            },
             enabled = isReady,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkPrimary,
-                contentColor = PaperWhite,
-                disabledContainerColor = PaperHover,
-                disabledContentColor = InkMuted
-            )
-        ) {
-            Text(
-                text = when {
-                    !isReady -> "Esperá ${remainingSeconds}s"
-                    isLastMessage -> "Continuar"
-                    else -> "Siguiente mensaje"
-                },
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            )
-        }
+            onClick = onNext
+        )
     }
 }
 
@@ -1061,33 +1034,257 @@ private fun PasswordVerificationStage(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Button(
-            onClick = onSubmit,
+        GateCtaButton(
+            text = if (isVerifying) "Verificando…" else "Confirmar",
             enabled = input.isNotEmpty() && !isVerifying,
+            onClick = onSubmit
+        )
+    }
+}
+
+/** Stage CTA: dark green pixel button; soft grey while disabled. */
+@Composable
+private fun GateCtaButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) Color(0xFF1E3A2E) else PaperSubtle)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkPrimary,
-                contentColor = PaperWhite,
-                disabledContainerColor = PaperHover,
-                disabledContentColor = InkMuted
-            )
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (enabled) Color(0xFF9FE0B5) else Hairline),
+            contentAlignment = Alignment.Center
         ) {
-            if (isVerifying) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = PaperWhite
-                )
-            } else {
+            Text(
+                text = "▶",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (enabled) Color(0xFF1E3A2E) else InkMuted
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = if (enabled) PaperWhite else InkMuted,
+            modifier = Modifier.weight(1f)
+        )
+        Text("›", style = MaterialTheme.typography.titleLarge, color = if (enabled) Color(0xFF9FE0B5) else InkMuted)
+    }
+}
+
+/** Gate version of the Home meadow: app icon + name on the sky, Meek on the grass. */
+@Composable
+private fun GateHero(
+    appName: String,
+    packageName: String,
+    tag: String?,
+    tagColor: Color,
+    speech: MeadowSpeech?,
+    sky: @Composable ColumnScope.() -> Unit = {},
+    ground: @Composable ColumnScope.() -> Unit = {}
+) {
+    MeadowHero(
+        title = appName,
+        onOpenMenu = null,
+        sidePadding = 0.dp,
+        speech = speech,
+        mascotSize = 88.dp,
+        topBar = {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xE6FFFFFF)),
+                contentAlignment = Alignment.Center
+            ) {
+                AppIcon(packageName = packageName, appName = appName, size = 26.dp)
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = appName,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MeadowInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (tag != null) {
                 Text(
-                    text = "Confirmar",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    text = tag,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = tagColor,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xE6FFFFFF))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        },
+        sky = sky,
+        ground = ground
+    )
+}
+
+/** "ANTES DE ENTRAR" + one pixel bar per gate stage. */
+@Composable
+private fun GateStageStrip(stages: List<GateStage>, currentStageIndex: Int) {
+    if (stages.isEmpty()) return
+    Text(
+        text = "ANTES DE ENTRAR · ${(currentStageIndex + 1).coerceAtMost(stages.size)}/${stages.size}",
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+        color = MeadowInk.copy(alpha = 0.85f)
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        stages.forEachIndexed { idx, stage ->
+            val done = idx < currentStageIndex
+            val active = idx == currentStageIndex
+            Column(modifier = Modifier.weight(1f)) {
+                PixelProgress(
+                    fraction = when {
+                        done -> 1f
+                        active -> 0.5f
+                        else -> 0f
+                    },
+                    color = if (done) Color(0xFF1E7A4C) else MeadowInk,
+                    trackColor = Color(0x80FFFFFF),
+                    segments = 10,
+                    height = 7.dp
+                )
+                Text(
+                    text = (if (done) "✓ " else "") + stage.label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MonoFont,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                    ),
+                    color = MeadowInk.copy(alpha = if (active || done) 1f else 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
                 )
             }
         }
+    }
+}
+
+/** Dark primary action, same family as the Focus/Alimentación CTAs. */
+@Composable
+private fun GatePrimaryButton(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF1E3A2E))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF9FE0B5)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("⌂", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color(0xFF1E3A2E))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = PaperWhite,
+            modifier = Modifier.weight(1f)
+        )
+        Text("›", style = MaterialTheme.typography.titleLarge, color = Color(0xFF9FE0B5))
+    }
+}
+
+@Composable
+private fun GateSecondaryButton(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+        color = InkPrimary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PaperSubtle)
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp)
+    )
+}
+
+/** Shared layout for the end states: meadow hero on top, a stat card and the actions below. */
+@Composable
+private fun GateEndState(
+    appName: String,
+    packageName: String,
+    tag: String,
+    tagColor: Color,
+    headline: String,
+    detail: String?,
+    meekLine: String,
+    meekMood: MascotMood,
+    progress: Float?,
+    progressColor: Color,
+    actions: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        GateHero(
+            appName = appName,
+            packageName = packageName,
+            tag = tag,
+            tagColor = tagColor,
+            speech = MeadowSpeech(message = meekLine, mood = meekMood),
+            sky = {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = MonoFont,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(color = Color(0x66FFFFFF), offset = Offset(0f, 3f), blurRadius = 0f)
+                    ),
+                    color = MeadowInk
+                )
+                if (detail != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = MeadowInk,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xD9FFFFFF))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                if (progress != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    PixelProgress(
+                        fraction = progress,
+                        color = progressColor,
+                        trackColor = Color(0x80FFFFFF),
+                        segments = 30,
+                        height = 8.dp
+                    )
+                }
+            }
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = actions
+        )
     }
 }
 
@@ -1101,72 +1298,24 @@ private fun DailyLimitReachedContent(
 ) {
     val usedSeconds = lockedApp?.usedTodaySeconds ?: 0L
     val limitMinutes = lockedApp?.dailyLimitMinutes ?: 0
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+    GateEndState(
+        appName = appName,
+        packageName = packageName,
+        tag = "TOPE DIARIO",
+        tagColor = BrandVermilion,
+        headline = "Límite diario alcanzado",
+        detail = if (limitMinutes > 0) {
+            "${formatDuration(usedSeconds)} de ${formatMinutesShort(limitMinutes)} hoy"
+        } else formatDuration(usedSeconds),
+        meekLine = "Ya cumpliste tu cupo de hoy en $appName. Mañana se reinicia solo: hoy, a otra cosa.",
+        meekMood = MascotMood.STRICT,
+        progress = 1f,
+        progressColor = BrandVermilion
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-            Spacer(modifier = Modifier.weight(1f))
-            SlashTag(text = "/TOPE DIARIO", color = BrandVermilion)
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Límite diario alcanzado",
-                style = MaterialTheme.typography.headlineLarge,
-                color = InkPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = if (limitMinutes > 0) {
-                    "${formatDuration(usedSeconds)} de ${formatMinutesShort(limitMinutes)} usados hoy"
-                } else {
-                    formatDuration(usedSeconds)
-                },
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                color = StatusErrorRed
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            CleanProgressTrack(progress = 1f, color = BrandVermilion, height = 4.dp)
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Ya cumpliste tu cupo de hoy en esta app. Mañana se reinicia automáticamente.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Button(
-            onClick = onGoHomeClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkPrimary,
-                contentColor = PaperWhite
-            )
-        ) {
-            Text(
-                text = if (canEarnResistXp) "Volver al inicio (+25 XP)" else "Volver al inicio",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            )
-        }
+        GatePrimaryButton(
+            text = if (canEarnResistXp) "Volver al inicio · +25 XP" else "Volver al inicio",
+            onClick = onGoHomeClick
+        )
     }
 }
 
@@ -1183,95 +1332,26 @@ private fun SessionExpiredContent(
     val usedToday = lockedApp?.usedTodaySeconds ?: 0L
     val dailyLimitSec = lockedApp?.dailyLimitSeconds ?: 0L
     val remainingToday = lockedApp?.remainingTodaySeconds ?: 0L
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+    GateEndState(
+        appName = appName,
+        packageName = packageName,
+        tag = "SESIÓN FIN",
+        tagColor = StatusWarnAmber,
+        headline = "Se terminó tu sesión",
+        detail = if (dailyLimitSec > 0L) {
+            "usado ${formatDuration(usedToday)} · quedan ${formatDuration(remainingToday)}"
+        } else null,
+        meekLine = "Buen momento para frenar acá y seguir con tus objetivos del día. Cerrar ahora también suma.",
+        meekMood = MascotMood.THINKING,
+        progress = if (dailyLimitSec > 0L) (usedToday.toFloat() / dailyLimitSec.toFloat()).coerceIn(0f, 1f) else null,
+        progressColor = MeadowInk
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-            Spacer(modifier = Modifier.weight(1f))
-            SlashTag(text = "/SESIÓN FIN", color = StatusWarnAmber)
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Se terminó tu sesión",
-                style = MaterialTheme.typography.headlineLarge,
-                color = InkPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (dailyLimitSec > 0L) {
-                Text(
-                    text = "Usado hoy: ${formatDuration(usedToday)} · Quedan ${formatDuration(remainingToday)}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                    color = InkSecondary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                CleanProgressTrack(
-                    progress = (usedToday.toFloat() / dailyLimitSec.toFloat()).coerceIn(0f, 1f),
-                    color = InkPrimary,
-                    height = 4.dp
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Buen momento para frenar acá y seguir con tus objetivos del día.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = onCloseAndEarnXp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = InkPrimary,
-                    contentColor = PaperWhite
-                )
-            ) {
-                Text(
-                    text = if (canEarnResistXp) "Cerrar app (+25 XP)" else "Cerrar app",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                )
-            }
-            if (canStartNewSession) {
-                OutlinedButton(
-                    onClick = onStartNewSession,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, HairlineStrong),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
-                ) {
-                    Text(
-                        text = "Iniciar nueva sesión",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = InkPrimary
-                    )
-                }
-            }
+        GatePrimaryButton(
+            text = if (canEarnResistXp) "Cerrar app · +25 XP" else "Cerrar app",
+            onClick = onCloseAndEarnXp
+        )
+        if (canStartNewSession) {
+            GateSecondaryButton(text = "Iniciar nueva sesión", onClick = onStartNewSession)
         }
     }
 }
@@ -1282,58 +1362,18 @@ private fun DemoCompleteContent(
     packageName: String,
     onReturnToApp: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+    GateEndState(
+        appName = appName,
+        packageName = packageName,
+        tag = "DESBLOQUEADO",
+        tagColor = StatusLiveGreen,
+        headline = "Flujo completado",
+        detail = null,
+        meekLine = "¡Listo! En uso real, ahora arrancaría tu sesión con cuenta regresiva en segundo plano.",
+        meekMood = MascotMood.HAPPY,
+        progress = null,
+        progressColor = MeadowInk
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppIcon(packageName = packageName, appName = appName, size = 28.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(text = appName, style = MaterialTheme.typography.titleMedium, color = InkPrimary)
-            Spacer(modifier = Modifier.weight(1f))
-            SlashTag(text = "/DESBLOQUEADO", color = StatusLiveGreen)
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Flujo completado",
-                style = MaterialTheme.typography.headlineLarge,
-                color = InkPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "En uso real, ahora arrancaría tu sesión con cuenta regresiva en segundo plano.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkSecondary,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        Button(
-            onClick = onReturnToApp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkPrimary,
-                contentColor = PaperWhite
-            )
-        ) {
-            Text(
-                text = "Volver a Live NOW",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            )
-        }
+        GatePrimaryButton(text = "Volver a Live NOW", onClick = onReturnToApp)
     }
 }

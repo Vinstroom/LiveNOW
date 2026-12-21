@@ -67,8 +67,22 @@ class BadgeAndFocusRulesTest {
 
     @Test
     fun `quitting focus costs double the reward`() {
-        assertEquals(listOf(40, 90, 150, 220), FocusRules.DURATIONS.map { FocusRules.rewardXp(it) })
-        assertEquals(listOf(80, 180, 300, 440), FocusRules.DURATIONS.map { FocusRules.penaltyXp(it) })
+        val anchors = listOf(15, 30, 45, 60)
+        assertEquals(listOf(40, 90, 150, 220), anchors.map { FocusRules.rewardXp(it) })
+        assertEquals(listOf(80, 180, 300, 440), anchors.map { FocusRules.penaltyXp(it) })
+    }
+
+    @Test
+    fun `focus allows 5 min to 2 h with growing reward`() {
+        assertEquals(5, FocusRules.DURATIONS.first())
+        assertEquals(120, FocusRules.DURATIONS.last())
+        assertEquals(24, FocusRules.DURATIONS.size)
+        val rewards = FocusRules.DURATIONS.map { FocusRules.rewardXp(it) }
+        assertEquals(rewards.sorted(), rewards)
+        assertEquals(480, FocusRules.rewardXp(120))
+        assertEquals(10, FocusRules.rewardXp(5))
+        assertEquals("1 h 30", FocusRules.formatDuration(90))
+        assertEquals("2 h", FocusRules.formatDuration(120))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,6 +71,16 @@ import com.celllock.app.ui.components.HairlineDivider
 import com.celllock.app.ui.components.QuietEmptyState
 import com.celllock.app.ui.components.QuietSectionLabel
 import com.celllock.app.ui.components.SlashTag
+import com.celllock.app.ui.components.PaperStatChip
+import com.celllock.app.ui.components.PixelCard
+import com.celllock.app.ui.components.PixelColumns
+import com.celllock.app.ui.components.PixelProgress
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelSkyCard
+import com.celllock.app.ui.components.SkyActionBlock
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.celllock.app.ui.theme.BrandVermilion
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.HairlineStrong
@@ -95,6 +106,7 @@ private enum class TrendMetric(val label: String) {
 @Composable
 fun ScaleScreen(
     viewModel: ScaleViewModel,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -150,225 +162,161 @@ fun ScaleScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp)
         ) {
-            // Live OKOK BLE Readout Header — flat, crisp, zero neon boxes
+            // Hero: live OKOK readout on the pixel sky
             item {
                 val displayWeight = uiState.scanState.liveWeightKg ?: uiState.latestRecord?.weightKg
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                val scanning = uiState.scanState.isScanning
+                MeadowHero(
+                    title = "Balanza OKOK",
+                    onOpenMenu = onOpenMenu,
+                    sky = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (uiState.scanState.isScanning) {
-                                "Escaneando balanza OKOK..."
-                            } else if (uiState.profile.pairedScaleName.isNotBlank()) {
-                                uiState.profile.pairedScaleName
-                            } else {
-                                "Balanza Bluetooth OKOK / Chipsea"
+                            text = when {
+                                scanning -> "ESCANEANDO OKOK…"
+                                uiState.profile.pairedScaleName.isNotBlank() -> uiState.profile.pairedScaleName.uppercase()
+                                else -> "BALANZA OKOK · CHIPSEA"
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = PaperWhite.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
                         )
                         if (uiState.weighedInToday) {
-                            SlashTag(text = "/PESADO HOY", color = StatusLiveGreen)
+                            SkyPill(text = "✓ pesado hoy", color = Color(0xFF9FE0B5))
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = displayWeight?.let { String.format(Locale.US, "%.1f", it) } ?: "—.—",
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontFamily = MonoFont,
-                                fontSize = 44.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = InkPrimary
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        SkyHeadline(
+                            text = displayWeight?.let { String.format(Locale.US, "%.1f", it) } ?: "--.-",
+                            fontSize = 48
                         )
                         Text(
-                            text = "kg",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = InkMuted,
-                            modifier = Modifier.padding(bottom = 7.dp)
+                            text = " kg",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = PaperWhite,
+                            modifier = Modifier.padding(bottom = 10.dp)
                         )
                         if (uiState.scanState.liveImpedanceOhm > 0.0) {
                             Spacer(modifier = Modifier.weight(1f))
-                            Text(
+                            SkyPill(
                                 text = "${uiState.scanState.liveImpedanceOhm.toInt()} Ω",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                                color = StatusLiveGreen,
-                                modifier = Modifier.padding(bottom = 9.dp)
+                                color = Color(0xFF9FE0B5),
+                                modifier = Modifier.padding(bottom = 10.dp)
                             )
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Text(
-                        text = uiState.scanState.errorMessage
-                            ?: lastSavedBanner
-                            ?: uiState.scanState.statusMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            uiState.scanState.errorMessage != null -> StatusErrorRed
-                            lastSavedBanner != null -> StatusLiveGreen
-                            else -> InkSecondary
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Action row: Scan BLE + Manual + Profile
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = {
-                                if (uiState.scanState.isScanning) {
-                                    viewModel.stopBleScan()
-                                } else if (uiState.hasBluetoothPermissions) {
-                                    startScanWithFeedback()
-                                } else {
-                                    btPermissionLauncher.launch(btPermissions)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (uiState.scanState.isScanning) BrandVermilion else InkPrimary,
-                                contentColor = PaperWhite
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.BluetoothSearching,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (uiState.scanState.isScanning) "Detener" else "Escanear OKOK",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { showManualDialog = true },
-                            modifier = Modifier.height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp)
-                        ) {
-                            Text("Manual", color = InkPrimary, style = MaterialTheme.typography.labelLarge)
-                        }
-
-                        IconButton(
-                            onClick = { showProfileDialog = true },
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(PaperSubtle)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.PersonOutline,
-                                contentDescription = "Perfil corporal",
-                                tint = InkPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    val status = uiState.scanState.errorMessage ?: lastSavedBanner ?: uiState.scanState.statusMessage
+                    if (status.isNotBlank()) {
+                        SkyPill(
+                            text = status,
+                            color = when {
+                                uiState.scanState.errorMessage != null -> Color(0xFFFFC2B0)
+                                lastSavedBanner != null -> Color(0xFF9FE0B5)
+                                else -> PaperWhite
+                            }
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Perfil: ${uiState.profile.heightCm.toInt()} cm · ${uiState.profile.age} años · " +
-                            "${if (uiState.profile.isMale) "Hombre" else "Mujer"}" +
-                            if (uiState.profile.isAthlete) " · Atleta" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted
-                    )
-                }
-            }
-
-            // Latest Body Composition Breakdown
-            uiState.latestRecord?.let { latest ->
-                item {
-                    QuietSectionLabel(title = "Composición corporal (${latest.dateKey})")
-                    HairlineDivider()
-
-                    CompositionPairRow(
-                        leftLabel = "Masa muscular",
-                        leftValue = "${latest.muscleMassKg} kg (${latest.musclePercent}%)",
-                        leftColor = StatusLiveGreen,
-                        rightLabel = "Grasa corporal",
-                        rightValue = "${latest.bodyFatPercent}%",
-                        rightColor = InkPrimary
-                    )
-                    HairlineDivider()
-                    CompositionPairRow(
-                        leftLabel = "Agua corporal",
-                        leftValue = "${latest.waterPercent}%",
-                        leftColor = SkyTop,
-                        rightLabel = "Masa ósea",
-                        rightValue = "${latest.boneMassKg} kg",
-                        rightColor = InkPrimary
-                    )
-                    HairlineDivider()
-                    CompositionPairRow(
-                        leftLabel = "IMC",
-                        leftValue = "${latest.bmi}",
-                        leftColor = InkPrimary,
-                        rightLabel = "Grasa visceral",
-                        rightValue = "Niv. ${latest.visceralFat}",
-                        rightColor = InkPrimary
-                    )
-                    HairlineDivider()
-                    CompositionPairRow(
-                        leftLabel = "Metabolismo basal",
-                        leftValue = "${latest.bmrKcal} kcal",
-                        leftColor = InkPrimary,
-                        rightLabel = "Impedancia",
-                        rightValue = if (latest.impedanceOhm > 0) "${latest.impedanceOhm.toInt()} Ω" else "Estimada",
-                        rightColor = InkSecondary
-                    )
-                    HairlineDivider()
-                }
-            }
-
-            // Trend Sparkline Chart
-            if (uiState.records.size >= 2) {
-                item {
-                    QuietSectionLabel(
-                        title = "Evolución",
-                        trailing = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TrendMetric.entries.forEach { metric ->
-                                    val selected = metric == selectedMetric
-                                    Text(
-                                        text = metric.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) PaperWhite else InkSecondary,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (selected) InkPrimary else PaperSubtle)
-                                            .clickable { selectedMetric = metric }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
+                    },
+                    ground = {
+                    SkyActionBlock(
+                        title = if (scanning) "Detener escaneo" else "Escanear OKOK",
+                        subtitle = if (scanning) "subite descalzo y quedate quieto" else "bluetooth · peso + composición",
+                        glyph = if (scanning) "■" else "▶",
+                        onClick = {
+                            if (scanning) {
+                                viewModel.stopBleScan()
+                            } else if (uiState.hasBluetoothPermissions) {
+                                startScanWithFeedback()
+                            } else {
+                                btPermissionLauncher.launch(btPermissions)
                             }
                         }
                     )
-                    HairlineDivider()
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkyButtonChip(
+                            label = "Pesaje manual",
+                            value = "✎ Cargar",
+                            onClick = { showManualDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SkyButtonChip(
+                            label = "${uiState.profile.age} años · " + if (uiState.profile.isMale) "H" else "M",
+                            value = "${uiState.profile.heightCm.toInt()} cm" + if (uiState.profile.isAthlete) " · atleta" else "",
+                            onClick = { showProfileDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                                    }
+                )
+            }
 
+            // Latest body composition
+            uiState.latestRecord?.let { latest ->
+                item {
+                    PixelSectionTitle("Composición corporal", trailing = latest.dateKey)
+                    PixelCard {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompositionChip(
+                                label = "Masa muscular",
+                                value = fmt1(latest.muscleMassKg) + " kg",
+                                note = fmt1(latest.musclePercent) + "%",
+                                color = StatusLiveGreen,
+                                fraction = (latest.musclePercent / 60.0).toFloat(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompositionChip(
+                                label = "Grasa corporal",
+                                value = fmt1(latest.bodyFatPercent) + "%",
+                                note = "IMC " + fmt1(latest.bmi),
+                                color = BrandVermilion,
+                                fraction = (latest.bodyFatPercent / 40.0).toFloat(),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CompositionChip(
+                                label = "Agua corporal",
+                                value = fmt1(latest.waterPercent) + "%",
+                                note = null,
+                                color = Color(0xFF3FA9E8),
+                                fraction = (latest.waterPercent / 75.0).toFloat(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompositionChip(
+                                label = "Masa ósea",
+                                value = fmt1(latest.boneMassKg) + " kg",
+                                note = null,
+                                color = InkPrimary,
+                                fraction = null,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PaperStatChip("Grasa visceral", "Niv. ${latest.visceralFat}", Modifier.weight(1f))
+                            PaperStatChip("Basal", "${latest.bmrKcal} kcal", Modifier.weight(1f))
+                            PaperStatChip(
+                                "Impedancia",
+                                if (latest.impedanceOhm > 0) "${latest.impedanceOhm.toInt()} Ω" else "estim.",
+                                Modifier.weight(1f),
+                                valueColor = if (latest.impedanceOhm > 0) InkPrimary else InkMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Trend
+            if (uiState.records.size >= 2) {
+                item {
+                    PixelSectionTitle("Evolución", trailing = "últimos ${uiState.records.take(20).size}")
                     val ordered = uiState.records.take(20).reversed()
                     val values = ordered.map {
                         when (selectedMetric) {
@@ -377,30 +325,81 @@ fun ScaleScreen(
                             TrendMetric.FAT -> it.bodyFatPercent
                         }
                     }
-                    val lineColor = when (selectedMetric) {
+                    val accent = when (selectedMetric) {
                         TrendMetric.WEIGHT -> InkPrimary
                         TrendMetric.MUSCLE -> StatusLiveGreen
                         TrendMetric.FAT -> BrandVermilion
                     }
-                    val unit = when (selectedMetric) {
-                        TrendMetric.WEIGHT -> "kg"
-                        TrendMetric.MUSCLE -> "kg"
-                        TrendMetric.FAT -> "%"
+                    val unit = if (selectedMetric == TrendMetric.FAT) "%" else "kg"
+                    val minV = values.min()
+                    val maxV = values.max()
+                    val span = (maxV - minV).takeIf { it > 0.05 } ?: 1.0
+                    val delta = values.last() - values.first()
+                    PixelCard {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TrendMetric.entries.forEach { metric ->
+                                val selected = metric == selectedMetric
+                                Text(
+                                    text = metric.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                    color = if (selected) PaperWhite else InkSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) InkPrimary else PaperWhite)
+                                        .clickable { selectedMetric = metric }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = fmt1(values.last()),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                color = InkPrimary
+                            )
+                            Text(
+                                text = " $unit",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
+                                color = InkMuted,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = String.format(Locale.US, "%+.1f %s", delta, unit),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                color = PaperWhite,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accent)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        PixelColumns(
+                            values = values.map { (0.2 + 0.8 * (it - minV) / span).toFloat() },
+                            height = 80.dp,
+                            columnGap = 3.dp,
+                            trackColor = Hairline
+                        ) { i -> if (i == values.lastIndex) accent else accent.copy(alpha = 0.45f) }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "mín ${fmt1(minV)} · máx ${fmt1(maxV)} $unit",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                            color = InkMuted
+                        )
                     }
-
-                    CleanTrendChart(
-                        values = values,
-                        lineColor = lineColor,
-                        unit = unit
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
 
-            // History list
+            // History
             item {
-                QuietSectionLabel(title = "Historial (${uiState.records.size})")
-                HairlineDivider()
+                PixelSectionTitle(
+                    "Historial",
+                    trailing = "+ Manual",
+                    trailingColor = BrandVermilion,
+                    onTrailingClick = { showManualDialog = true }
+                )
             }
 
             if (uiState.records.isEmpty()) {
@@ -413,54 +412,83 @@ fun ScaleScreen(
                     )
                 }
             } else {
-                items(
+                itemsIndexed(
                     items = uiState.records,
-                    key = { it.id }
-                ) { rec ->
-                    Row(
+                    key = { _, rec -> rec.id }
+                ) { index, rec ->
+                    val first = index == 0
+                    val last = index == uiState.records.lastIndex
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = if (first) 20.dp else 0.dp,
+                                    topEnd = if (first) 20.dp else 0.dp,
+                                    bottomStart = if (last) 20.dp else 0.dp,
+                                    bottomEnd = if (last) 20.dp else 0.dp
+                                )
+                            )
+                            .background(PaperSubtle)
+                            .padding(
+                                start = 14.dp,
+                                end = 6.dp,
+                                top = if (first) 6.dp else 0.dp,
+                                bottom = if (last) 6.dp else 0.dp
+                            )
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = fmt1(rec.weightKg),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                                color = InkPrimary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PaperWhite)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${rec.weightKg} kg",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = MonoFont,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = InkPrimary
+                                    text = "músc ${fmt1(rec.muscleMassKg)} kg · grasa ${fmt1(rec.bodyFatPercent)}%",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.SemiBold),
+                                    color = InkPrimary,
+                                    maxLines = 1
                                 )
                                 Text(
-                                    text = "Músculo ${rec.muscleMassKg} kg · Grasa ${rec.bodyFatPercent}%",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkSecondary
+                                    text = "${rec.dateKey} · ${rec.source.toString().lowercase()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                                    color = InkMuted,
+                                    maxLines = 1
                                 )
                             }
-                            Text(
-                                text = "${rec.dateKey} · ${rec.source}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkMuted
-                            )
+                            IconButton(
+                                onClick = { viewModel.deleteRecord(rec.id) },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Eliminar",
+                                    tint = InkMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
-                        IconButton(
-                            onClick = { viewModel.deleteRecord(rec.id) },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Eliminar",
-                                tint = InkMuted,
-                                modifier = Modifier.size(18.dp)
+                        if (!last) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 8.dp)
+                                    .height(1.dp)
+                                    .background(Hairline)
                             )
                         }
                     }
-                    HairlineDivider()
                 }
             }
 
@@ -498,6 +526,82 @@ fun ScaleScreen(
                 showProfileDialog = false
             }
         )
+    }
+}
+
+private fun fmt1(value: Double): String = String.format(Locale.US, "%.1f", value)
+
+/** White chip on the sky meadow that acts as a button. */
+@Composable
+private fun SkyButtonChip(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xEBFFFFFF))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = InkPrimary,
+            maxLines = 1
+        )
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1)
+    }
+}
+
+/** White composition chip with an optional pixel bar. */
+@Composable
+private fun CompositionChip(
+    label: String,
+    value: String,
+    note: String?,
+    color: Color,
+    fraction: Float?,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(PaperWhite)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontSize = 10.sp),
+            color = InkMuted,
+            maxLines = 1
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = color,
+                maxLines = 1
+            )
+            if (note != null) {
+                Text(
+                    text = "  $note",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                    color = InkMuted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        if (fraction != null) {
+            PixelProgress(
+                fraction = fraction.coerceIn(0f, 1f),
+                color = color,
+                trackColor = Hairline,
+                segments = 14,
+                height = 5.dp
+            )
+        } else {
+            Spacer(modifier = Modifier.height(5.dp))
+        }
     }
 }
 

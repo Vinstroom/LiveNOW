@@ -257,7 +257,19 @@ fun CellLockAppScaffold(
             }
         ) {
             // Full-bleed white app surface (edge to edge, no floating card / backdrop)
-            val isHome = currentDestination == CellLockDestination.HOME
+            // Pixel-meadow screens are full-bleed: their hero reaches the status bar and draws the menu button
+            val isHome = currentDestination in setOf(
+                CellLockDestination.HOME,
+                CellLockDestination.USAGE,
+                CellLockDestination.FOOD,
+                CellLockDestination.FOCUS,
+                CellLockDestination.TASKS,
+                CellLockDestination.ALARMS,
+                CellLockDestination.MESSAGES,
+                CellLockDestination.SCALE,
+                CellLockDestination.APPS
+            )
+            val openMenu: () -> Unit = { scope.launch { drawerState.open() } }
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
@@ -349,21 +361,22 @@ fun CellLockAppScaffold(
                                 onNavigateToAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) },
                                 onNavigateToFood = { navigateTo(CellLockDestination.FOOD) },
                                 onNavigateToUsage = { navigateTo(CellLockDestination.USAGE) },
-                                onOpenMenu = { scope.launch { drawerState.open() } }
+                                onOpenMenu = openMenu
                             )
                         }
                         composable(CellLockDestination.FOOD.route) {
                             FoodScreen(
                                 openCaptureFor = pendingMealCapture,
                                 onCaptureOpened = { pendingMealCapture = null },
-                                onOpenScale = { navigateTo(CellLockDestination.SCALE) }
+                                onOpenScale = { navigateTo(CellLockDestination.SCALE) },
+                                onOpenMenu = openMenu
                             )
                         }
                         composable(CellLockDestination.USAGE.route) {
-                            UsageScreen(onOpenApps = { navigateTo(CellLockDestination.APPS) })
+                            UsageScreen(onOpenApps = { navigateTo(CellLockDestination.APPS) }, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.FOCUS.route) {
-                            FocusScreen(onOpenAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) })
+                            FocusScreen(onOpenAchievements = { navigateTo(CellLockDestination.ACHIEVEMENTS) }, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.ACHIEVEMENTS.route) {
                             AchievementsScreen()
@@ -372,29 +385,32 @@ fun CellLockAppScaffold(
                             CoachScreen(viewModel = coachViewModel)
                         }
                         composable(CellLockDestination.SCALE.route) {
-                            ScaleScreen(viewModel = scaleViewModel)
+                            ScaleScreen(viewModel = scaleViewModel, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.TASKS.route) {
                             TasksScreen(
                                 viewModel = tasksViewModel,
                                 addTrigger = addTaskTrigger,
-                                onOpenAlarms = { navigateTo(CellLockDestination.ALARMS) }
+                                onOpenAlarms = { navigateTo(CellLockDestination.ALARMS) },
+                                onOpenMenu = openMenu
                             )
                         }
                         composable(CellLockDestination.ALARMS.route) {
                             AlarmsScreen(
                                 viewModel = alarmsViewModel,
-                                addTrigger = addAlarmTrigger
+                                addTrigger = addAlarmTrigger,
+                                onOpenMenu = openMenu
                             )
                         }
                         composable(CellLockDestination.MESSAGES.route) {
                             MessagesScreen(
                                 viewModel = messagesViewModel,
-                                addTrigger = addMessageTrigger
+                                addTrigger = addMessageTrigger,
+                                onOpenMenu = openMenu
                             )
                         }
                         composable(CellLockDestination.APPS.route) {
-                            AppsScreen(viewModel = appsViewModel)
+                            AppsScreen(viewModel = appsViewModel, onOpenMenu = openMenu)
                         }
                         composable(CellLockDestination.SETTINGS.route) {
                             SettingsScreen(

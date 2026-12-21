@@ -1,5 +1,8 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowTopAction
+import com.celllock.app.ui.components.MeadowSpeech
 import com.celllock.app.alarms.AlarmSound
 import com.celllock.app.alarms.AlarmSounds
 import com.celllock.app.alarms.sound
@@ -216,6 +219,7 @@ private val PlanTemplates = listOf(
 fun AlarmsScreen(
     viewModel: AlarmsViewModel,
     addTrigger: Int = 0,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -263,17 +267,63 @@ fun AlarmsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            MascotSpeechBubble(
-                text = alarmsMascotLine(uiState.alarms, groups.map { it.first }),
-                mood = MascotMood.HAPPY,
-                mascotSize = 96.dp,
-                maxLines = 5
+            val active = uiState.alarms.filter { it.isEnabled }
+            val now = LocalTime.now()
+            val next = active
+                .filter { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
+                .minByOrNull { it.hour * 60 + it.minute }
+            val yesToday = uiState.alarms.count { it.todayResponse == AlarmResponse.YES }
+            val answered = uiState.alarms.count { it.todayResponse != null }
+            val pending = active.count { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
+            MeadowHero(
+                title = "Alarmas",
+                onOpenMenu = onOpenMenu,
+                sidePadding = 18.dp,
+                action = { MeadowTopAction("+ Nueva") { planDraft = PlanDraft(taskId = null) } },
+                speech = MeadowSpeech(
+                    message = alarmsMascotLine(uiState.alarms, groups.map { it.first }),
+                    mood = MascotMood.HAPPY
+                ),
+                sky = {
+                Text(
+                    text = if (next != null) "PRÓXIMO RECORDATORIO" else "RECORDATORIOS · HOY",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                    color = PaperWhite.copy(alpha = 0.9f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SkyHeadline(text = next?.timeLabel ?: if (active.isEmpty()) "--:--" else "listo", fontSize = 44)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (next != null) {
+                        SkyPill(
+                            text = next.taskTitle.ifBlank { "Tarea" } + if (next.amount > 0) " · +${next.amountLabel}" else "",
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    } else {
+                        SkyPill(text = if (active.isEmpty()) "sin alarmas activas" else "no quedan por hoy")
+                    }
+                }
+                },
+                ground = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkyChip("Activas", "${active.size}", Modifier.weight(1f))
+                    SkyChip("Sí hoy", "$yesToday/${answered.coerceAtLeast(yesToday)}", Modifier.weight(1f), valueColor = StatusLiveGreen)
+                    SkyChip("Pendientes", "$pending", Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                SkyActionBlock(
+                    title = "Nuevo plan",
+                    subtitle = "meta + horarios + pregunta",
+                    glyph = "+",
+                    onClick = { planDraft = PlanDraft(taskId = null) }
+                )
+                            }
             )
         }
+
 
         if (!uiState.notificationsEnabled) {
             item {
@@ -323,48 +373,6 @@ fun AlarmsScreen(
             }
         }
 
-        item {
-            val active = uiState.alarms.filter { it.isEnabled }
-            val now = LocalTime.now()
-            val next = active
-                .filter { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
-                .minByOrNull { it.hour * 60 + it.minute }
-            val yesToday = uiState.alarms.count { it.todayResponse == AlarmResponse.YES }
-            val answered = uiState.alarms.count { it.todayResponse != null }
-            val pending = active.count { it.todayResponse == null && LocalTime.of(it.hour, it.minute).isAfter(now) }
-            PixelSkyCard(horizon = 0.58f) {
-                Text(
-                    text = if (next != null) "PRÓXIMO RECORDATORIO" else "RECORDATORIOS · HOY",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                    color = PaperWhite.copy(alpha = 0.9f)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                SkyHeadline(text = next?.timeLabel ?: if (active.isEmpty()) "--:--" else "listo", fontSize = 44)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (next != null) {
-                        SkyPill(
-                            text = next.taskTitle.ifBlank { "Tarea" } + if (next.amount > 0) " · +${next.amountLabel}" else "",
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    } else {
-                        SkyPill(text = if (active.isEmpty()) "sin alarmas activas" else "no quedan por hoy")
-                    }
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SkyChip("Activas", "${active.size}", Modifier.weight(1f))
-                    SkyChip("Sí hoy", "$yesToday/${answered.coerceAtLeast(yesToday)}", Modifier.weight(1f), valueColor = StatusLiveGreen)
-                    SkyChip("Pendientes", "$pending", Modifier.weight(1f))
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                SkyActionBlock(
-                    title = "Nuevo plan",
-                    subtitle = "meta + horarios + pregunta",
-                    glyph = "+",
-                    onClick = { planDraft = PlanDraft(taskId = null) }
-                )
-            }
-        }
 
         if (groups.isEmpty()) {
             item {

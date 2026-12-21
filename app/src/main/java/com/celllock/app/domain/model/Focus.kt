@@ -40,15 +40,30 @@ data class FocusStats(
 )
 
 object FocusRules {
-    val DURATIONS = listOf(15, 30, 45, 60)
+    /** Any block from 5 min to 2 h, in 5-minute steps. */
+    const val MIN_MINUTES = 5
+    const val MAX_MINUTES = 120
+    val DURATIONS: List<Int> = (MIN_MINUTES..MAX_MINUTES step 5).toList()
 
-    /** XP for finishing a block: longer blocks pay more per minute. */
-    fun rewardXp(minutes: Int): Int = when {
-        minutes >= 60 -> 220
-        minutes >= 45 -> 150
-        minutes >= 30 -> 90
-        minutes >= 15 -> 40
-        else -> (minutes * 2).coerceAtLeast(0)
+    /** (minutes, xp) anchors; XP is interpolated between them, so longer blocks pay more per minute. */
+    private val XP_CURVE = listOf(0 to 0, 10 to 20, 15 to 40, 30 to 90, 45 to 150, 60 to 220, 90 to 350, 120 to 480)
+
+    /** XP for finishing a block of [minutes]. */
+    fun rewardXp(minutes: Int): Int {
+        if (minutes <= 0) return 0
+        val m = minutes.coerceAtMost(MAX_MINUTES)
+        val upper = XP_CURVE.indexOfFirst { it.first >= m }
+        if (upper <= 0) return XP_CURVE.first { it.first >= m }.second
+        val (m0, x0) = XP_CURVE[upper - 1]
+        val (m1, x1) = XP_CURVE[upper]
+        return (x0 + (x1 - x0) * (m - m0).toDouble() / (m1 - m0)).let { kotlin.math.round(it).toInt() }
+    }
+
+    /** "45 min", "1 h", "1 h 30". */
+    fun formatDuration(minutes: Int): String = when {
+        minutes < 60 -> "$minutes min"
+        minutes % 60 == 0 -> "${minutes / 60} h"
+        else -> "${minutes / 60} h ${minutes % 60}"
     }
 
     /** Quitting early costs double what the block would have paid. */

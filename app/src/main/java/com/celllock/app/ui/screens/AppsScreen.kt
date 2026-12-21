@@ -1,5 +1,15 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.theme.StatusWarnAmber
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowInk
+import com.celllock.app.ui.components.SkyHeadline
+import com.celllock.app.ui.components.SkyPill
+import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.PixelProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,10 +92,16 @@ import com.celllock.app.ui.viewmodel.ManagedAppItem
 @Composable
 fun AppsScreen(
     viewModel: AppsViewModel,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val container = remember(context) {
+        (context.applicationContext as com.celllock.app.domain.CellLockAppProvider).appContainer
+    }
+    val lockedFlow = remember(container) { container.lockedAppRepository.observeLockedApps() }
+    val lockedApps by lockedFlow.collectAsState(initial = emptyList())
     var editingApp by remember { mutableStateOf<ManagedAppItem?>(null) }
     var pendingGuard by remember { mutableStateOf<GuardRequest?>(null) }
 
@@ -97,72 +113,103 @@ fun AppsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp)
     ) {
-        // Minimal search bar
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PaperSubtle)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = InkMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (uiState.searchQuery.isEmpty()) {
+            val active = lockedApps.filter { it.isEnabled }
+            val usedSeconds = active.sumOf { it.usedTodaySeconds }
+            val atLimit = active.count { it.isDailyLimitReached }
+            MeadowHero(
+                title = "Apps protegidas",
+                onOpenMenu = onOpenMenu,
+                sky = {
+                    Text(
+                        text = "BAJO LLAVE · HOY",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                        color = PaperWhite.copy(alpha = 0.92f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        SkyHeadline(text = "${active.size}", fontSize = 44)
                         Text(
-                            text = "Buscar app instalada...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkMuted
+                            text = if (active.size == 1) " app protegida" else " apps protegidas",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = PaperWhite,
+                            modifier = Modifier.padding(bottom = 9.dp)
                         )
                     }
-                    BasicTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = viewModel::setSearchQuery,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary),
-                        cursorBrush = SolidColor(InkPrimary),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (uiState.searchQuery.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Limpiar",
-                        tint = InkMuted,
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SkyPill(text = "${formatDuration(usedSeconds)} usados hoy")
+                        if (atLimit > 0) SkyPill(text = "$atLimit al límite", color = Color(0xFFFFC2B0))
+                    }
+                },
+                ground = {
+                    // Search on the meadow
+                    Row(
                         modifier = Modifier
-                            .size(18.dp)
-                            .clickable { viewModel.setSearchQuery("") }
-                    )
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xF2FFFFFF))
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = InkMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (uiState.searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Buscar app instalada...",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont),
+                                    color = InkMuted
+                                )
+                            }
+                            BasicTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = viewModel::setSearchQuery,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = InkPrimary, fontFamily = MonoFont),
+                                cursorBrush = SolidColor(InkPrimary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Limpiar",
+                                tint = InkMuted,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { viewModel.setSearchQuery("") }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SegmentTab(
+                            label = "Todas",
+                            selected = uiState.filter == AppsFilter.ALL,
+                            onClick = { viewModel.setFilter(AppsFilter.ALL) }
+                        )
+                        SegmentTab(
+                            label = "Protegidas (${uiState.totalLockedCount})",
+                            selected = uiState.filter == AppsFilter.LOCKED,
+                            onClick = { viewModel.setFilter(AppsFilter.LOCKED) }
+                        )
+                    }
                 }
-            }
+            )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Quiet segmented filter tabs
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SegmentTab(
-                    label = "Todas",
-                    selected = uiState.filter == AppsFilter.ALL,
-                    onClick = { viewModel.setFilter(AppsFilter.ALL) }
-                )
-                SegmentTab(
-                    label = "Protegidas (${uiState.totalLockedCount})",
-                    selected = uiState.filter == AppsFilter.LOCKED,
-                    onClick = { viewModel.setFilter(AppsFilter.LOCKED) }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HairlineDivider()
+        item {
+            PixelSectionTitle(
+                if (uiState.filter == AppsFilter.LOCKED) "Protegidas" else "Todas las apps",
+                trailing = "${uiState.items.size} apps"
+            )
         }
 
         if (uiState.isLoading) {
@@ -200,10 +247,26 @@ fun AppsScreen(
                 )
             }
         } else {
-            items(
+            itemsIndexed(
                 items = uiState.items,
-                key = { it.appInfo.packageName }
-            ) { item ->
+                key = { _, it -> it.appInfo.packageName }
+            ) { index, item ->
+                val first = index == 0
+                val last = index == uiState.items.lastIndex
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(
+                            RoundedCornerShape(
+                                topStart = if (first) 20.dp else 0.dp,
+                                topEnd = if (first) 20.dp else 0.dp,
+                                bottomStart = if (last) 20.dp else 0.dp,
+                                bottomEnd = if (last) 20.dp else 0.dp
+                            )
+                        )
+                        .background(PaperSubtle)
+                        .padding(start = 14.dp, end = 8.dp, top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp)
+                ) {
                 FlatManagedAppRow(
                     item = item,
                     onToggleLocked = {
@@ -220,7 +283,16 @@ fun AppsScreen(
                     },
                     onEditLimits = { editingApp = item }
                 )
-                HairlineDivider()
+                if (!last) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 6.dp)
+                            .height(1.dp)
+                            .background(Hairline)
+                    )
+                }
+                }
             }
         }
 
@@ -290,13 +362,11 @@ private fun SegmentTab(
 ) {
     Text(
         text = label,
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-        ),
-        color = if (selected) InkPrimary else InkSecondary,
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+        color = if (selected) PaperWhite else MeadowInk,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) PaperHover else PaperWhite)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) MeadowInk else Color(0xD9FFFFFF))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 7.dp)
     )
@@ -314,7 +384,7 @@ private fun FlatManagedAppRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = item.isLocked, onClick = onEditLimits)
-            .padding(vertical = 12.dp)
+            .padding(vertical = 11.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -332,7 +402,7 @@ private fun FlatManagedAppRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.appInfo.appName,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = InkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -343,7 +413,7 @@ private fun FlatManagedAppRow(
                     } else {
                         item.appInfo.packageName
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
                     color = if (item.isLocked) InkSecondary else InkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -352,8 +422,8 @@ private fun FlatManagedAppRow(
 
             if (item.isLocked && locked != null) {
                 Text(
-                    text = "Límites",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Límites ›",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
                     color = BrandVermilion,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
@@ -385,10 +455,16 @@ private fun FlatManagedAppRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CleanProgressTrack(
-                    progress = ratio,
-                    color = if (locked.isDailyLimitReached) StatusErrorRed else InkPrimary,
-                    height = 3.dp,
+                PixelProgress(
+                    fraction = ratio,
+                    color = when {
+                        locked.isDailyLimitReached -> StatusErrorRed
+                        ratio >= 0.8f -> StatusWarnAmber
+                        else -> InkPrimary
+                    },
+                    trackColor = Hairline,
+                    segments = 20,
+                    height = 6.dp,
                     modifier = Modifier.weight(1f)
                 )
                 Text(

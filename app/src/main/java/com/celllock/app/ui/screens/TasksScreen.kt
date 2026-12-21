@@ -1,5 +1,7 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowTopAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +89,7 @@ fun TasksScreen(
     viewModel: TasksViewModel,
     addTrigger: Int = 0,
     onOpenAlarms: () -> Unit = {},
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,7 +112,7 @@ fun TasksScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp)
         ) {
         // Hero: today's progress on the pixel sky + the "require all" switch on the meadow
         item {
@@ -117,7 +120,16 @@ fun TasksScreen(
             val done = enabled.count { it.isCompletedToday }
             val xpEarned = enabled.filter { it.isCompletedToday }.sumOf { it.xpReward }
             val xpTotal = enabled.sumOf { it.xpReward }
-            PixelSkyCard(horizon = 0.6f) {
+            MeadowHero(
+                title = "Tareas diarias",
+                onOpenMenu = onOpenMenu,
+                action = {
+                    MeadowTopAction("+ Nueva") {
+                        editingTask = null
+                        showDialog = true
+                    }
+                },
+                sky = {
                 Text(
                     text = "TAREAS · HOY",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
@@ -145,7 +157,8 @@ fun TasksScreen(
                     segments = 30,
                     height = 8.dp
                 )
-                Spacer(modifier = Modifier.height(26.dp))
+                },
+                ground = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -179,7 +192,8 @@ fun TasksScreen(
                         )
                     )
                 }
-            }
+                            }
+            )
         }
 
         if (uiState.tasks.isEmpty()) {

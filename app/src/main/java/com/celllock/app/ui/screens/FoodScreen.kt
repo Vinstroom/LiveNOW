@@ -1,5 +1,8 @@
 package com.celllock.app.ui.screens
 
+import com.celllock.app.ui.components.MeadowHero
+import com.celllock.app.ui.components.MeadowSpeech
+import com.celllock.app.ui.components.MeadowDayPicker
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,6 +96,7 @@ fun FoodScreen(
     openCaptureFor: MealType?,
     onCaptureOpened: () -> Unit,
     onOpenScale: () -> Unit,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -132,35 +136,13 @@ fun FoodScreen(
         modifier = modifier
             .fillMaxSize()
             .background(PaperWhite),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items((6 downTo 0).map { today.minusDays(it.toLong()) }) { date ->
-                    val isSel = date == selected
-                    val label = when (date) {
-                        today -> "Hoy"
-                        today.minusDays(1) -> "Ayer"
-                        else -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es", "AR"))
-                            .replaceFirstChar { it.uppercase() }.trimEnd('.') + " ${date.dayOfMonth}"
-                    }
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSel) PaperWhite else InkSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSel) InkPrimary else PaperSubtle)
-                            .clickable { selected = date }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
-                }
-            }
-        }
-
-        targets?.let { t ->
-            item {
+            val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+            val t = targets
+            if (t != null) {
                 val text = if (isToday) NutritionRules.dayComment(dayTotals, t, loggedTypes)
                 else if (meals.isEmpty()) "Ese día no me contaste ninguna comida."
                 else "Ese día comiste ${dayTotals.kcal.roundToInt()} de ${t.kcal.roundToInt()} kcal y " +
@@ -171,11 +153,39 @@ fun FoodScreen(
                     dayTotals.protein >= t.protein * 0.9 -> MascotMood.PROUD
                     else -> MascotMood.THINKING
                 }
-                MascotSpeechBubble(text = text, mood = mood, mascotSize = 96.dp, maxLines = 6)
+                NutritionDayCard(
+                    day = dayTotals,
+                    targets = t,
+                    onOpenScale = onOpenScale,
+                    onOpenMenu = onOpenMenu,
+                    days = days,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    speech = MeadowSpeech(message = text, mood = mood)
+                )
+            } else {
+                MeadowHero(
+                    title = "Alimentación",
+                    onOpenMenu = onOpenMenu,
+                    sky = {
+                        MeadowDayPicker(days = days, selected = selected, onSelect = { selected = it })
+                    },
+                    ground = {
+                        Text(
+                            "Cargá tu altura, edad y peso en la Balanza para calcular tus metas.",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = InkPrimary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xEBFFFFFF))
+                                .clickable(onClick = onOpenScale)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                )
             }
-
-            item { NutritionDayCard(day = dayTotals, targets = t, onOpenScale = onOpenScale) }
         }
+
 
         item {
             Row(
@@ -273,9 +283,25 @@ fun FoodScreen(
 private data class CaptureRequest(val type: MealType, val autoListen: Boolean)
 
 @Composable
-private fun NutritionDayCard(day: NutritionFacts, targets: NutritionTargets, onOpenScale: () -> Unit) {
+private fun NutritionDayCard(
+    day: NutritionFacts,
+    targets: NutritionTargets,
+    onOpenScale: () -> Unit,
+    onOpenMenu: () -> Unit,
+    days: List<LocalDate>,
+    selected: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+    speech: MeadowSpeech
+) {
     val left = (targets.kcal - day.kcal).roundToInt()
-    PixelSkyCard(horizon = 0.62f) {
+    MeadowHero(
+        title = "Alimentación",
+        onOpenMenu = onOpenMenu,
+        mascotSize = 92.dp,
+        speech = speech,
+        sky = {
+        MeadowDayPicker(days = days, selected = selected, onSelect = onSelect)
+        Spacer(modifier = Modifier.height(14.dp))
         Text(
             "CALORÍAS · HOY",
             style = MaterialTheme.typography.labelMedium.copy(
@@ -308,7 +334,8 @@ private fun NutritionDayCard(day: NutritionFacts, targets: NutritionTargets, onO
             segments = 30,
             height = 10.dp
         )
-        Spacer(modifier = Modifier.height(18.dp))
+        },
+        ground = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MacroChip("Proteína", day.protein, targets.protein, false, Modifier.weight(1f))
             MacroChip("Carbos", day.carbs, targets.carbs, false, Modifier.weight(1f))
@@ -342,7 +369,8 @@ private fun NutritionDayCard(day: NutritionFacts, targets: NutritionTargets, onO
             color = PaperWhite,
             modifier = Modifier.clickable(onClick = onOpenScale)
         )
-    }
+            }
+    )
 }
 
 @Composable

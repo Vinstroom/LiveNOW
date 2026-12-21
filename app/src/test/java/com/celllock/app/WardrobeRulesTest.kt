@@ -49,3 +49,16 @@ class WardrobeRulesTest {
         WearSlot.entries.forEach { assertTrue(WearItem.forSlot(it).isNotEmpty()) }
     }
 }
+
+class MeekEasterEggTest {
+    @Test
+    fun `maizels is detected in any casing or spelling`() {
+        val egg = com.celllock.app.ui.viewmodel.MeekEasterEggs
+        assertTrue(egg.mentionsMaizels("¿Quién es MAIZELS?"))
+        assertTrue(egg.mentionsMaizels("che, maisels me dijo algo"))
+        assertTrue(egg.mentionsMaizels("Máizels"))
+        assertFalse(egg.mentionsMaizels("¿Cómo vengo hoy con el maíz?"))
+        val first = egg.maizelsReply(null)
+        repeat(10) { assertTrue(egg.maizelsReply(first) != first) }
+    }
+}

@@ -9,17 +9,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,7 +74,6 @@ fun CoachScreen(
     var inputText by remember { mutableStateOf("") }
     var apiKeyDraft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
-    val imeVisible = WindowInsets.isImeVisible
     val name = uiState.config.mascotName.ifBlank { "Meek" }
 
     LaunchedEffect(uiState.messages.size) {
@@ -91,20 +87,13 @@ fun CoachScreen(
     val latestBotMessage = uiState.messages.lastOrNull { !it.isUser }
     val speech = rememberMascotSpeech(latestBotMessage?.text.orEmpty())
 
-    val quickPrompts = listOf(
-        "¿Cómo vengo hoy?",
-        "Analizá mi peso y masa muscular",
-        "¿Qué app me está robando más tiempo?",
-        "Dame un plan simple para mañana"
-    )
-
     val heroLine = when {
         uiState.isThinking -> "Dame un segundo, estoy mirando tus datos con ${uiState.config.modelId}..."
         uiState.errorMessage != null -> "Uy, algo falló. Mirá el aviso abajo y probá de nuevo."
         !uiState.hasApiKey -> "Conectá tu API key de Mistral y te analizo todo: peso, uso del celu, comidas y tareas."
         uiState.messages.isEmpty() -> "Preguntame sobre tu peso, masa muscular, tiempo en apps o tareas. Tengo todos tus registros."
         speech.isTalking -> "Te estoy contando abajo..."
-        else -> "¿Algo más? Escribime abajo o tocá una idea."
+        else -> "¿Algo más? Escribime abajo."
     }
 
     Column(
@@ -117,7 +106,7 @@ fun CoachScreen(
             title = "Coach",
             onOpenMenu = onOpenMenu,
             sidePadding = 0.dp,
-            mascotSize = if (imeVisible) 64.dp else 88.dp,
+            mascotSize = 88.dp,
             action = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (uiState.messages.isNotEmpty()) {
@@ -157,25 +146,7 @@ fun CoachScreen(
                         color = if (uiState.hasApiKey) StatusLiveGreen else InkMuted
                     )
                 }
-            ),
-            ground = {
-                if (!imeVisible) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(quickPrompts) { prompt ->
-                            Text(
-                                text = prompt,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = InkPrimary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xEBFFFFFF))
-                                    .clickable(enabled = !uiState.isThinking) { viewModel.sendQuestion(prompt) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            )
         )
 
         // Chat feed

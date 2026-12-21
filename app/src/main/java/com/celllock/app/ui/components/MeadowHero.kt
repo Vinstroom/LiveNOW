@@ -213,22 +213,22 @@ private fun MeadowMeekRow(speech: MeadowSpeech, mascotSize: Dp, markerModifier: 
                 )
             )
             speech.onOpenWardrobe?.let { openWardrobe ->
-                Box(
+                // Free-floating hanger, a bit away from Meek's head (no container).
+                Icon(
+                    imageVector = Icons.Outlined.Checkroom,
+                    contentDescription = "Vestir a Meek",
+                    tint = MeadowInk.copy(alpha = 0.5f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(Color(0x66FFFFFF))
-                        .clickable(onClick = openWardrobe),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Checkroom,
-                        contentDescription = "Vestir a Meek",
-                        tint = MeadowInk.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                        .offset(x = (-10).dp, y = (-18).dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = openWardrobe
+                        )
+                        .padding(6.dp)
+                        .size(24.dp)
+                )
             }
         }
         Spacer(modifier = Modifier.width(6.dp))

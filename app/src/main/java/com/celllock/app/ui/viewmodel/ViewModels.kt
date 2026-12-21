@@ -537,6 +537,16 @@ class CoachViewModel(
             errorFlow.value = null
             val historyBefore = uiState.value.messages
             aiCoachRepository.addChatMessage(CoachChatMessage(isUser = true, text = clean))
+            if (MeekEasterEggs.mentionsMaizels(clean)) {
+                // Easter egg: Meek plays dumb, never asks the AI about it.
+                kotlinx.coroutines.delay(900L)
+                val previous = historyBefore.lastOrNull { !it.isUser }?.text
+                aiCoachRepository.addChatMessage(
+                    CoachChatMessage(isUser = false, text = MeekEasterEggs.maizelsReply(previous))
+                )
+                isThinkingFlow.value = false
+                return@launch
+            }
             val config = aiCoachRepository.getConfig()
             val snapshot = captureSnapshot()
 

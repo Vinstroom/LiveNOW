@@ -470,12 +470,20 @@ private fun DrawScope.drawPlushFace(
             cap = StrokeCap.Round
         )
 
-        MascotMood.THINKING, MascotMood.SLEEPY -> drawCircle(
-            color = EyeInk,
-            radius = 1.3f * u,
-            center = Offset(50.5f * u, 36.6f * u),
-            style = Stroke(width = max(0.9f * u, 1f))
-        )
+        MascotMood.THINKING, MascotMood.SLEEPY -> {
+            // Small soft "o": a filled oval with a hint of tongue, instead of a thin ring
+            // (the ring turned into a blurry pixel donut at normal sizes).
+            val w = 3.6f * u
+            val h = 4.0f * u
+            val left = 50.4f * u - w / 2f
+            val top = 34.8f * u
+            drawOval(color = EyeInk, topLeft = Offset(left, top), size = Size(w, h))
+            drawOval(
+                color = Tongue,
+                topLeft = Offset(left + w * 0.22f, top + h * 0.52f),
+                size = Size(w * 0.56f, h * 0.36f)
+            )
+        }
 
         else -> drawPath(
             path = Path().apply {

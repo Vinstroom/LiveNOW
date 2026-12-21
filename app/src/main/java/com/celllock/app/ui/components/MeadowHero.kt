@@ -282,12 +282,15 @@ fun MeadowDayPicker(
     selected: java.time.LocalDate,
     onSelect: (java.time.LocalDate) -> Unit
 ) {
-    val today = remember { java.time.LocalDate.now() }
+    val today = java.time.LocalDate.now()
+    // Newest day pinned to the right edge ("… Ayer · Hoy"); scroll left for older days.
+    val newestFirst = remember(days) { days.sortedDescending() }
     androidx.compose.foundation.lazy.LazyRow(
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+        reverseLayout = true,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.End)
     ) {
-        items(days.size) { i ->
-            val date = days[i]
+        items(newestFirst.size) { i ->
+            val date = newestFirst[i]
             val isSel = date == selected
             val label = when (date) {
                 today -> "Hoy"

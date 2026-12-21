@@ -19,7 +19,8 @@ import com.celllock.app.domain.model.WeightRecord
 import kotlinx.coroutines.flow.Flow
 
 interface DailyTaskRepository {
-    fun observeTasksForDate(dateKey: String = DateUtils.todayKey()): Flow<List<DailyTask>>
+    /** null = follow "today", switching automatically at midnight. */
+    fun observeTasksForDate(dateKey: String? = null): Flow<List<DailyTask>>
     suspend fun getEnabledTasksForDate(dateKey: String = DateUtils.todayKey()): List<DailyTask>
     suspend fun upsertTask(task: DailyTask): Long
     suspend fun deleteTask(taskId: Long)
@@ -55,7 +56,8 @@ interface GateMessageRepository {
 }
 
 interface LockedAppRepository {
-    fun observeLockedApps(dateKey: String = DateUtils.todayKey()): Flow<List<LockedApp>>
+    /** null = follow "today" (daily usage resets at midnight). */
+    fun observeLockedApps(dateKey: String? = null): Flow<List<LockedApp>>
     suspend fun getLockedApp(packageName: String, dateKey: String = DateUtils.todayKey()): LockedApp?
     suspend fun upsertLockedApp(app: LockedApp)
     suspend fun deleteLockedApp(packageName: String)
@@ -117,7 +119,8 @@ interface AiCoachRepository {
 }
 
 interface TaskAlarmRepository {
-    fun observeAlarms(dateKey: String = DateUtils.todayKey()): Flow<List<TaskAlarm>>
+    /** null = follow "today". */
+    fun observeAlarms(dateKey: String? = null): Flow<List<TaskAlarm>>
     suspend fun getAlarms(dateKey: String = DateUtils.todayKey()): List<TaskAlarm>
     suspend fun getAlarm(alarmId: Long, dateKey: String = DateUtils.todayKey()): TaskAlarm?
     suspend fun upsertAlarm(alarm: TaskAlarm): Long

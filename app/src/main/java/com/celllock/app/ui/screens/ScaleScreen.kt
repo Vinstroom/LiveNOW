@@ -96,12 +96,11 @@ import com.celllock.app.ui.theme.StatusErrorRed
 import com.celllock.app.ui.theme.StatusLiveGreen
 import com.celllock.app.ui.viewmodel.ScaleViewModel
 import java.util.Locale
+import kotlinx.coroutines.launch
+import com.celllock.app.scale.BodyReportCalculator
 
-private enum class TrendMetric(val label: String) {
-    WEIGHT("Peso"),
-    MUSCLE("Músculo"),
-    FAT("Grasa %")
-}
+/** hero = 0, summary = 1, trend = 2. */
+private const val TREND_ITEM_INDEX = 2
 
 @Composable
 fun ScaleScreen(
@@ -114,7 +113,9 @@ fun ScaleScreen(
 
     var showManualDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
-    var selectedMetric by remember { mutableStateOf(TrendMetric.WEIGHT) }
+    var chartMetric by remember { mutableStateOf(com.celllock.app.scale.BodyMetricKey.WEIGHT) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var confettiKey by remember { mutableIntStateOf(0) }
     var lastSavedBanner by remember { mutableStateOf<String?>(null) }
 
@@ -161,6 +162,7 @@ fun ScaleScreen(
             .background(PaperWhite)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 14.dp)
         ) {
@@ -256,139 +258,33 @@ fun ScaleScreen(
                 )
             }
 
-            // Latest body composition
+            // Everything the OKOK app shows: summary, trend chart and every metric with its ranges
             uiState.latestRecord?.let { latest ->
-                item {
-                    PixelSectionTitle("Composición corporal", trailing = latest.dateKey)
-                    PixelCard {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompositionChip(
-                                label = "Masa muscular",
-                                value = fmt1(latest.muscleMassKg) + " kg",
-                                note = fmt1(latest.musclePercent) + "%",
-                                color = StatusLiveGreen,
-                                fraction = (latest.musclePercent / 60.0).toFloat(),
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompositionChip(
-                                label = "Grasa corporal",
-                                value = fmt1(latest.bodyFatPercent) + "%",
-                                note = "IMC " + fmt1(latest.bmi),
-                                color = BrandVermilion,
-                                fraction = (latest.bodyFatPercent / 40.0).toFloat(),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CompositionChip(
-                                label = "Agua corporal",
-                                value = fmt1(latest.waterPercent) + "%",
-                                note = null,
-                                color = Color(0xFF3FA9E8),
-                                fraction = (latest.waterPercent / 75.0).toFloat(),
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompositionChip(
-                                label = "Masa ósea",
-                                value = fmt1(latest.boneMassKg) + " kg",
-                                note = null,
-                                color = InkPrimary,
-                                fraction = null,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PaperStatChip("Grasa visceral", "Niv. ${latest.visceralFat}", Modifier.weight(1f))
-                            PaperStatChip("Basal", "${latest.bmrKcal} kcal", Modifier.weight(1f))
-                            PaperStatChip(
-                                "Impedancia",
-                                if (latest.impedanceOhm > 0) "${latest.impedanceOhm.toInt()} Ω" else "estim.",
-                                Modifier.weight(1f),
-                                valueColor = if (latest.impedanceOhm > 0) InkPrimary else InkMuted
-                            )
-                        }
-                    }
+                val report = BodyReportCalculator.build(latest, uiState.profile)
+                val previousReport = uiState.records.getOrNull(1)?.let { BodyReportCalculator.build(it, uiState.profile) }
+                item(key = "summary") {
+                    PixelSectionTitle("Tu cuerpo hoy", trailing = latest.dateKey)
+                    BodySummaryCard(report = report, profile = uiState.profile)
                 }
-            }
-
-            // Trend
-            if (uiState.records.size >= 2) {
-                item {
-                    PixelSectionTitle("Evolución", trailing = "últimos ${uiState.records.take(20).size}")
-                    val ordered = uiState.records.take(20).reversed()
-                    val values = ordered.map {
-                        when (selectedMetric) {
-                            TrendMetric.WEIGHT -> it.weightKg
-                            TrendMetric.MUSCLE -> it.muscleMassKg
-                            TrendMetric.FAT -> it.bodyFatPercent
+                item(key = "trend") {
+                    PixelSectionTitle("Evolución", trailing = "${uiState.records.size} pesajes")
+                    BodyTrendChart(
+                        records = uiState.records,
+                        profile = uiState.profile,
+                        metric = chartMetric,
+                        onMetricChange = { chartMetric = it }
+                    )
+                }
+                item(key = "metrics") {
+                    PixelSectionTitle("Todas las métricas", trailing = "${report.metrics.size} datos")
+                    BodyMetricsCard(
+                        report = report,
+                        previous = previousReport,
+                        onChart = { key ->
+                            chartMetric = key
+                            scope.launch { listState.animateScrollToItem(TREND_ITEM_INDEX) }
                         }
-                    }
-                    val accent = when (selectedMetric) {
-                        TrendMetric.WEIGHT -> InkPrimary
-                        TrendMetric.MUSCLE -> StatusLiveGreen
-                        TrendMetric.FAT -> BrandVermilion
-                    }
-                    val unit = if (selectedMetric == TrendMetric.FAT) "%" else "kg"
-                    val minV = values.min()
-                    val maxV = values.max()
-                    val span = (maxV - minV).takeIf { it > 0.05 } ?: 1.0
-                    val delta = values.last() - values.first()
-                    PixelCard {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TrendMetric.entries.forEach { metric ->
-                                val selected = metric == selectedMetric
-                                Text(
-                                    text = metric.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                                    color = if (selected) PaperWhite else InkSecondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) InkPrimary else PaperWhite)
-                                        .clickable { selectedMetric = metric }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = fmt1(values.last()),
-                                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                                color = InkPrimary
-                            )
-                            Text(
-                                text = " $unit",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont),
-                                color = InkMuted,
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = String.format(Locale.US, "%+.1f %s", delta, unit),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                                color = PaperWhite,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(accent)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        PixelColumns(
-                            values = values.map { (0.2 + 0.8 * (it - minV) / span).toFloat() },
-                            height = 80.dp,
-                            columnGap = 3.dp,
-                            trackColor = Hairline
-                        ) { i -> if (i == values.lastIndex) accent else accent.copy(alpha = 0.45f) }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "mín ${fmt1(minV)} · máx ${fmt1(maxV)} $unit",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
-                            color = InkMuted
-                        )
-                    }
+                    )
                 }
             }
 

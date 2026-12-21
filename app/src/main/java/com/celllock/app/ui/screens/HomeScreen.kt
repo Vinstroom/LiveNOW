@@ -125,14 +125,16 @@ fun HomeScreen(
     val container = remember(context) {
         (context.applicationContext as com.celllock.app.domain.CellLockAppProvider).appContainer
     }
-    val todayKey = remember { com.celllock.app.domain.model.DateUtils.todayKey() }
-    val usageFlow = remember(container) { container.usageTracker.observeDay(todayKey) }
+    // Follows the calendar: at midnight everything on Home switches to the new day.
+    val todayKey by com.celllock.app.domain.model.DateUtils.todayFlow
+        .collectAsState(initial = com.celllock.app.domain.model.DateUtils.todayKey())
+    val usageFlow = remember(container, todayKey) { container.usageTracker.observeDay(todayKey) }
     val usageToday by usageFlow.collectAsState(initial = null)
-    val mealsFlow = remember(container) { container.foodManager.observeMeals(todayKey) }
+    val mealsFlow = remember(container, todayKey) { container.foodManager.observeMeals(todayKey) }
     val mealsToday by mealsFlow.collectAsState(initial = emptyList())
     val targetsFlow = remember(container) { container.foodManager.observeTargets() }
     val nutritionTargets by targetsFlow.collectAsState(initial = null)
-    val usageRecentFlow = remember(container) { container.usageTracker.observeRecentDays(8) }
+    val usageRecentFlow = remember(container, todayKey) { container.usageTracker.observeRecentDays(8) }
     val usageRecent by usageRecentFlow.collectAsState(initial = emptyList())
     val badgesFlow = remember(container) { container.badgeManager.observeStatuses() }
     val badgeStatuses by badgesFlow.collectAsState(initial = emptyList())

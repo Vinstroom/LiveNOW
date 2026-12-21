@@ -176,7 +176,9 @@ fun CellLockAppScaffold(
     val badgeStatuses by badgeStatusesFlow.collectAsState(initial = emptyList())
     val unseenBadgesFlow = remember(appContainer) { appContainer.badgeManager.observeUnseen() }
     val unseenBadges by unseenBadgesFlow.collectAsState(initial = emptyList())
-    val usageTodayFlow = remember(appContainer) { appContainer.usageTracker.observeDay(com.celllock.app.domain.model.DateUtils.todayKey()) }
+    val navTodayKey by com.celllock.app.domain.model.DateUtils.todayFlow
+        .collectAsState(initial = com.celllock.app.domain.model.DateUtils.todayKey())
+    val usageTodayFlow = remember(appContainer, navTodayKey) { appContainer.usageTracker.observeDay(navTodayKey) }
     val usageToday by usageTodayFlow.collectAsState(initial = null)
     val overallTierName = BadgeTier.forLevel(BadgeRules.overallLevel(badgeStatuses))?.displayName
 

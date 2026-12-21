@@ -105,8 +105,10 @@ fun FoodScreen(
     val food = container.foodManager
     val scope = rememberCoroutineScope()
 
-    val today = remember { LocalDate.now() }
-    var selected by remember { mutableStateOf(today) }
+    val liveTodayKey by com.celllock.app.domain.model.DateUtils.todayFlow
+        .collectAsState(initial = com.celllock.app.domain.model.DateUtils.todayKey())
+    val today = remember(liveTodayKey) { LocalDate.parse(liveTodayKey) }
+    var selected by remember(today) { mutableStateOf(today) }
     val selectedKey = selected.toString()
     val isToday = selected == today
 
@@ -141,7 +143,8 @@ fun FoodScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            val days = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()) } }
+            // Picker shows Hoy at the right, Ayer next to it; scroll left for the full history.
+            val days = remember(today) { (FOOD_HISTORY_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) } }
             val t = targets
             if (t != null) {
                 val text = if (isToday) NutritionRules.dayComment(dayTotals, t, loggedTypes)
@@ -679,3 +682,5 @@ private fun KcalTowers(values: List<Double>, target: Double, max: Double, select
         }
     }
 }
+
+private const val FOOD_HISTORY_DAYS = 90

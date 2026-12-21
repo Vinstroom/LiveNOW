@@ -39,11 +39,17 @@ import com.celllock.app.domain.repository.TaskAlarmRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
 
 class DailyTaskRepositoryImpl(private val db: CellLockDatabase) : DailyTaskRepository {
     private val dao = db.dailyTaskDao()
 
-    override fun observeTasksForDate(dateKey: String): Flow<List<DailyTask>> {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override fun observeTasksForDate(dateKey: String?): Flow<List<DailyTask>> =
+        if (dateKey != null) observeTasksForDateOn(dateKey)
+        else DateUtils.todayFlow.flatMapLatest { observeTasksForDateOn(it) }
+
+    private fun observeTasksForDateOn(dateKey: String): Flow<List<DailyTask>> {
         return combine(
             dao.observeAll(),
             dao.observeCompletionsForDate(dateKey),
@@ -209,7 +215,12 @@ class TaskAlarmRepositoryImpl(private val db: CellLockDatabase) : TaskAlarmRepos
     private val dao = db.taskAlarmDao()
     private val taskDao = db.dailyTaskDao()
 
-    override fun observeAlarms(dateKey: String): Flow<List<TaskAlarm>> {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override fun observeAlarms(dateKey: String?): Flow<List<TaskAlarm>> =
+        if (dateKey != null) observeAlarmsOn(dateKey)
+        else DateUtils.todayFlow.flatMapLatest { observeAlarmsOn(it) }
+
+    private fun observeAlarmsOn(dateKey: String): Flow<List<TaskAlarm>> {
         return combine(
             dao.observeAll(),
             taskDao.observeAll(),
@@ -334,7 +345,12 @@ class GateMessageRepositoryImpl(private val db: CellLockDatabase) : GateMessageR
 class LockedAppRepositoryImpl(private val db: CellLockDatabase) : LockedAppRepository {
     private val dao = db.lockedAppDao()
 
-    override fun observeLockedApps(dateKey: String): Flow<List<LockedApp>> {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override fun observeLockedApps(dateKey: String?): Flow<List<LockedApp>> =
+        if (dateKey != null) observeLockedAppsOn(dateKey)
+        else DateUtils.todayFlow.flatMapLatest { observeLockedAppsOn(it) }
+
+    private fun observeLockedAppsOn(dateKey: String): Flow<List<LockedApp>> {
         return combine(
             dao.observeAll(),
             dao.observeUsageForDate(dateKey)

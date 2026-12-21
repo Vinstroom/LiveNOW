@@ -1,10 +1,23 @@
 package com.celllock.app.domain.model
 
 import java.time.LocalDate
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 object DateUtils {
     fun todayKey(): String = LocalDate.now().toString()
     fun yesterdayKey(): String = LocalDate.now().minusDays(1).toString()
+
+    /**
+     * Emits today's key and a new one when the day changes (checked every 30 s, so it also
+     * catches midnight after doze or a manual clock change). Data flows that should follow
+     * "today" build on this instead of capturing [todayKey] once.
+     */
+    val todayFlow: kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(todayKey())
+            kotlinx.coroutines.delay(30_000L)
+        }
+    }.distinctUntilChanged()
 }
 
 data class DailyTask(

@@ -127,8 +127,10 @@ fun UsageScreen(
         }
     }
 
-    val today = remember { LocalDate.now() }
-    var selected by remember { mutableStateOf(today) }
+    val liveTodayKey by com.celllock.app.domain.model.DateUtils.todayFlow
+        .collectAsState(initial = com.celllock.app.domain.model.DateUtils.todayKey())
+    val today = remember(liveTodayKey) { LocalDate.parse(liveTodayKey) }
+    var selected by remember(today) { mutableStateOf(today) }
     val selectedKey = selected.toString()
 
     val dayFlow = remember(selectedKey) { tracker.observeDay(selectedKey) }

@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CellLock"
+rootProject.name = "Live NOW"
 include(":app")

@@ -96,6 +96,8 @@ import com.celllock.app.ui.theme.StatusErrorRed
 import com.celllock.app.ui.theme.StatusLiveGreen
 import com.celllock.app.ui.viewmodel.ScaleViewModel
 import java.util.Locale
+import com.celllock.app.ui.components.MeadowInk
+import androidx.compose.foundation.layout.fillMaxHeight
 import kotlinx.coroutines.launch
 import com.celllock.app.scale.BodyReportCalculator
 
@@ -240,16 +242,21 @@ fun ScaleScreen(
                         }
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         SkyButtonChip(
+                            glyph = "✎",
                             label = "Pesaje manual",
-                            value = "✎ Cargar",
+                            value = "Cargar",
                             onClick = { showManualDialog = true },
                             modifier = Modifier.weight(1f)
                         )
                         SkyButtonChip(
-                            label = "${uiState.profile.age} años · " + if (uiState.profile.isMale) "H" else "M",
-                            value = "${uiState.profile.heightCm.toInt()} cm" + if (uiState.profile.isAthlete) " · atleta" else "",
+                            glyph = if (uiState.profile.isMale) "♂" else "♀",
+                            label = "${uiState.profile.age} años" + if (uiState.profile.isAthlete) " · atleta" else "",
+                            value = "${uiState.profile.heightCm.toInt()} cm",
                             onClick = { showProfileDialog = true },
                             modifier = Modifier.weight(1f)
                         )
@@ -429,21 +436,53 @@ private fun fmt1(value: Double): String = String.format(Locale.US, "%.1f", value
 
 /** White chip on the sky meadow that acts as a button. */
 @Composable
-private fun SkyButtonChip(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
+private fun SkyButtonChip(
+    glyph: String,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
         modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xEBFFFFFF))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-            color = InkPrimary,
-            maxLines = 1
-        )
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1)
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color(0xFFDDEFF9)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = glyph,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MeadowInk
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = InkPrimary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Text("›", style = MaterialTheme.typography.titleMedium, color = InkMuted)
     }
 }
 

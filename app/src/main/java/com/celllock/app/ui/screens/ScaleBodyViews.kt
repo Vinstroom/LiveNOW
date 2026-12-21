@@ -48,6 +48,7 @@ import com.celllock.app.scale.BodyReportCalculator
 import com.celllock.app.scale.formatValue
 import com.celllock.app.ui.components.MeadowInk
 import com.celllock.app.ui.components.PixelCard
+import com.celllock.app.ui.components.PixelProgress
 import com.celllock.app.ui.theme.Hairline
 import com.celllock.app.ui.theme.InkMuted
 import com.celllock.app.ui.theme.InkPrimary
@@ -104,24 +105,7 @@ fun BodySummaryCard(report: BodyReport, profile: BodyProfile) {
     val metaAge = report[BodyMetricKey.METABOLIC_AGE]
     PixelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(DarkGreen)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = score?.formatted() ?: "--",
-                    style = TextStyle(fontFamily = MonoFont, fontWeight = FontWeight.Bold, fontSize = 34.sp),
-                    color = Color(0xFF9FE0B5)
-                )
-                Text(
-                    text = "PUNTAJE",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
-                    color = Color(0xFF9FE0B5).copy(alpha = 0.8f)
-                )
-            }
+            ScoreTile(score)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -181,6 +165,53 @@ fun BodySummaryCard(report: BodyReport, profile: BodyProfile) {
                 value = if (report.muscleControlKg > 0) signed(BodyMetricKey.MUSCLE_MASS, report.muscleControlKg) + " kg" else "OK",
                 valueColor = if (report.muscleControlKg > 0) HighOrange else GoodGreen,
                 modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/** White tile with the 0–100 score, coloured by its level, and a pixel bar. */
+@Composable
+private fun ScoreTile(score: BodyMetric?) {
+    val color = score?.let { levelColor(it, it.levelIndex) } ?: InkMuted
+    Column(
+        modifier = Modifier
+            .width(92.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(PaperWhite)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Text(
+            text = "PUNTAJE",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = InkMuted
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = score?.formatted() ?: "--",
+                style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = InkPrimary
+            )
+            Text(
+                text = "/100",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkMuted,
+                modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
+            )
+        }
+        PixelProgress(
+            fraction = ((score?.value ?: 0.0) / 100.0).toFloat(),
+            color = color,
+            trackColor = Hairline,
+            segments = 10,
+            height = 6.dp
+        )
+        score?.levelLabel?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                color = color,
+                modifier = Modifier.padding(top = 3.dp)
             )
         }
     }

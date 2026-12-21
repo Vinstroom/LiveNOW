@@ -68,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -161,6 +163,15 @@ internal fun LockGateScreen(
     var showMascotOnGate by remember(request.requestNonce) { mutableStateOf(true) }
     var mascotName by remember(request.requestNonce) { mutableStateOf("Meek") }
     var mascotInsight by remember(request.requestNonce) { mutableStateOf<AiCoachInsight?>(null) }
+    var weighedTodayState by remember(request.requestNonce) { mutableStateOf(true) }
+    // Ticks every 15 s so Meek's line keeps changing while you are on the gate.
+    var meekTick by remember(request.requestNonce) { mutableIntStateOf(0) }
+    LaunchedEffect(request.requestNonce) {
+        while (true) {
+            delay(15_000L)
+            meekTick++
+        }
+    }
 
     var activeStages by remember(request.requestNonce) { mutableStateOf<List<GateStage>>(emptyList()) }
     var currentStageIndex by remember(request.requestNonce) { mutableIntStateOf(0) }
@@ -279,7 +290,14 @@ internal fun LockGateScreen(
             canEarnResistXp = resistEligible
             showMascotOnGate = aiConfig?.showMascotOnGate ?: true
             mascotName = aiConfig?.mascotName?.ifBlank { "Meek" } ?: "Meek"
-            mascotInsight = cachedInsight ?: run {
+            weighedTodayState = weighedToday
+            // Only use the AI insight while it is fresh; otherwise Meek talks about what's happening now.
+            val freshInsight = cachedInsight?.takeIf {
+                System.currentTimeMillis() - it.timestampMillis < 3 * 60 * 60 * 1000L &&
+                    java.time.Instant.ofEpochMilli(it.timestampMillis).atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDate() == java.time.LocalDate.now()
+            }
+            mascotInsight = freshInsight ?: run {
                 val pending = loadedTasks.count { !it.isCompletedToday }
                 val usedMin = (loadedApp?.usedTodaySeconds ?: 0L) / 60L
                 val fallbackMsg = when {
@@ -399,12 +417,21 @@ internal fun LockGateScreen(
                                     else -> null
                                 },
                                 tagColor = if (lastAwardedXp != null) StatusLiveGreen else InkMuted,
-                                speech = if (showMascotOnGate && mascotInsight != null) {
-                                    MeadowSpeech(
-                                        message = mascotInsight?.message.orEmpty(),
-                                        mood = mascotInsight?.mood ?: MascotMood.STRICT,
-                                        name = mascotName
+                                speech = if (showMascotOnGate) {
+                                    val line = gateMeekLine(
+                                        stage = currentStage,
+                                        tasks = tasks,
+                                        appName = lockedApp?.appName ?: request.appName,
+                                        usedMinutes = ((lockedApp?.usedTodaySeconds ?: 0L) / 60L).toInt(),
+                                        weighedToday = weighedTodayState,
+                                        messagesTotal = messages.size,
+                                        messageIndex = currentMessageIndex,
+                                        passwordDone = passwordCompletedCount,
+                                        passwordTotal = gateConfig.passwordRepeatCount,
+                                        aiInsight = mascotInsight,
+                                        tick = meekTick
                                     )
+                                    MeadowSpeech(message = line.message, mood = line.mood, name = mascotName)
                                 } else null,
                                 sky = { GateStageStrip(stages = activeStages, currentStageIndex = currentStageIndex) }
                             )
@@ -1049,8 +1076,7 @@ private fun GateCtaButton(text: String, enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (enabled) Color(0xFF1E3A2E) else PaperSubtle)
-            .clickable(enabled = enabled, onClick = onClick)
+            .gatePressable(enabled = enabled, base = if (enabled) Color(0xFF1E3A2E) else PaperSubtle, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1180,8 +1206,7 @@ private fun GatePrimaryButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF1E3A2E))
-            .clickable(onClick = onClick)
+            .gatePressable(enabled = true, base = Color(0xFF1E3A2E), onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1215,8 +1240,7 @@ private fun GateSecondaryButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(PaperSubtle)
-            .clickable(onClick = onClick)
+            .gatePressable(enabled = true, base = PaperSubtle, onClick = onClick)
             .padding(vertical = 14.dp)
     )
 }
@@ -1375,5 +1399,117 @@ private fun DemoCompleteContent(
         progressColor = MeadowInk
     ) {
         GatePrimaryButton(text = "Volver a Live NOW", onClick = onReturnToApp)
+    }
+}
+
+/**
+ * Button feel for the gate: no grey ripple over the dark green; instead the button sinks a
+ * little and its colour deepens while pressed.
+ */
+@Composable
+private fun Modifier.gatePressable(enabled: Boolean, base: Color, onClick: () -> Unit): Modifier {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        label = "gate_press"
+    )
+    val bg = if (pressed && enabled) androidx.compose.ui.graphics.lerp(base, Color.Black, 0.18f) else base
+    return this
+        .then(Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        })
+        .background(bg)
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick
+        )
+}
+
+/**
+ * What Meek says on the gate. It reacts to the current stage and to what you just did
+ * (ticking a task, reading a message, typing the password) and rotates every [tick].
+ */
+private fun gateMeekLine(
+    stage: GateStage?,
+    tasks: List<DailyTask>,
+    appName: String,
+    usedMinutes: Int,
+    weighedToday: Boolean,
+    messagesTotal: Int,
+    messageIndex: Int,
+    passwordDone: Int,
+    passwordTotal: Int,
+    aiInsight: AiCoachInsight?,
+    tick: Int
+): AiCoachInsight {
+    val total = tasks.size
+    val done = tasks.count { it.isCompletedToday }
+    val pending = total - done
+    fun pick(vararg options: String): String = options[Math.floorMod(tick, options.size)]
+
+    return when (stage) {
+        GateStage.TASKS -> when {
+            total == 0 -> AiCoachInsight(message = "No tenés tareas hoy. Seguimos.", mood = MascotMood.HAPPY)
+            pending == 0 -> AiCoachInsight(
+                message = pick(
+                    "¡Las $total tareas listas! Tocá Continuar.",
+                    "Todo tildado. Así me gusta. Dale a Continuar."
+                ),
+                mood = MascotMood.CHEERING
+            )
+            done == 0 -> AiCoachInsight(
+                message = pick(
+                    "Antes de entrar a $appName, tildá tus $total tareas de hoy.",
+                    "Arrancá por la más fácil. Te quedan $pending.",
+                    if (!weighedToday) "Todavía no te pesaste hoy. ¿Arrancamos por ahí?" else "Una tarea a la vez. Te quedan $pending.",
+                    aiInsight?.message ?: "Primero lo importante, después $appName."
+                ),
+                mood = MascotMood.STRICT
+            )
+            else -> AiCoachInsight(
+                message = pick(
+                    "¡Bien! Ya hiciste $done de $total. ${if (pending == 1) "Falta 1." else "Faltan $pending."}",
+                    "Vas $done/$total. No aflojes ahora.",
+                    "${if (pending == 1) "Una sola tarea" else "$pending tareas"} y entrás. Vos podés."
+                ),
+                mood = MascotMood.PROUD
+            )
+        }
+
+        GateStage.MESSAGES -> AiCoachInsight(
+            message = pick(
+                if (messagesTotal > 1) "Mensaje ${messageIndex + 1} de $messagesTotal. Lo escribiste vos para este momento." else "Leé tu mensaje con calma. Lo escribiste vos para este momento.",
+                "Respirá hondo mientras corre el tiempo.",
+                "¿De verdad necesitás $appName ahora?"
+            ),
+            mood = MascotMood.THINKING
+        )
+
+        GateStage.PASSWORD -> {
+            val left = (passwordTotal - passwordDone).coerceAtLeast(0)
+            AiCoachInsight(
+                message = when {
+                    left == 0 -> "¡Listo! Abriendo $appName."
+                    passwordDone == 0 -> pick(
+                        "Escribí tu contraseña${if (passwordTotal > 1) " $passwordTotal veces" else ""}.",
+                        "Último paso: la contraseña."
+                    )
+                    else -> "Bien. ${if (left == 1) "Una vez más" else "$left veces más"}."
+                },
+                mood = if (left == 0) MascotMood.CHEERING else MascotMood.STRICT
+            )
+        }
+
+        null -> AiCoachInsight(
+            message = pick(
+                if (usedMinutes >= 20) "Ya llevás ${usedMinutes}m en $appName hoy. Pensalo dos veces." else "¿Seguro que querés abrir $appName?",
+                aiInsight?.message ?: "Cerrar ahora también suma XP."
+            ),
+            mood = MascotMood.STRICT
+        )
     }
 }

@@ -115,7 +115,6 @@ class CellLockApplication : Application(), CellLockAppProvider {
         MascotVoice.warmUp(this)
         applicationScope.launch {
             DatabaseSeeder.seedIfEmpty(defaultContainer.database)
-            com.celllock.app.food.ProfilePreset.applyOnce(this@CellLockApplication, defaultContainer)
             com.celllock.app.alarms.RoutinePreset.applyOnce(this@CellLockApplication, defaultContainer)
             // Re-arm every recurring alarm (covers app updates, force-stops and clock changes).
             TaskAlarmScheduler.rescheduleAll(this@CellLockApplication, defaultContainer.taskAlarmRepository)

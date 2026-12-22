@@ -56,6 +56,8 @@ import com.celllock.app.domain.model.IntakeLevel
 import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.domain.model.Meal
 import com.celllock.app.domain.model.MealType
+import com.celllock.app.food.QuickMeal
+import com.celllock.app.food.QuickMeals
 import com.celllock.app.domain.model.NutritionFacts
 import com.celllock.app.domain.model.NutritionRules
 import com.celllock.app.domain.model.NutritionTargets
@@ -66,6 +68,7 @@ import com.celllock.app.ui.components.PixelColumnLabels
 import com.celllock.app.ui.components.PixelColumns
 import com.celllock.app.ui.components.PixelProgress
 import com.celllock.app.ui.components.PixelSectionTitle
+import com.celllock.app.ui.components.MicronutrientPanel
 import com.celllock.app.ui.components.PixelSkyCard
 import com.celllock.app.ui.components.SkyHeadline
 import com.celllock.app.ui.components.SkyHeadlineShadow
@@ -192,6 +195,21 @@ fun FoodScreen(
 
 
 
+        item(key = "quick_meals") {
+            PixelSectionTitle("Atajos", trailing = "1 toque")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickMeals.ALL.forEach { q ->
+                    QuickMealRow(
+                        quickMeal = q,
+                        actionLabel = "Cargar",
+                        onClick = {
+                            capture = CaptureRequest(QuickMeals.suggestedType(), autoListen = false, preset = q)
+                        }
+                    )
+                }
+            }
+        }
+
         MealType.entries.forEach { type ->
             item(key = "meal_${type.id}") {
                 MealCard(
@@ -213,6 +231,19 @@ fun FoodScreen(
         }
 
         targets?.let { t ->
+            item(key = "micros") {
+                val allItems = meals.flatMap { it.items }
+                MicronutrientPanel(
+                    facts = dayTotals,
+                    targets = t,
+                    itemsWithData = allItems.count { it.facts.hasMicros },
+                    itemsTotal = allItems.size,
+                    caption = if (isToday) "hoy" else "ese día"
+                )
+            }
+        }
+
+        targets?.let { t ->
             item {
                 PixelSectionTitle("Calorías · 7 días")
                 WeekKcalChart(today = today, week = week, target = t.kcal, selected = selected, onSelect = { selected = it })
@@ -225,7 +256,8 @@ fun FoodScreen(
             initialType = req.type,
             dateKey = selectedKey,
             autoListen = req.autoListen,
-            onDismiss = { capture = null }
+            onDismiss = { capture = null },
+            preset = req.preset
         )
     }
 
@@ -246,7 +278,7 @@ fun FoodScreen(
     }
 }
 
-private data class CaptureRequest(val type: MealType, val autoListen: Boolean)
+private data class CaptureRequest(val type: MealType, val autoListen: Boolean, val preset: QuickMeal? = null)
 
 @Composable
 private fun NutritionDayCard(

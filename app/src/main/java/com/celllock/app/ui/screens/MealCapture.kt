@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.celllock.app.domain.CellLockAppProvider
@@ -58,6 +59,8 @@ import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.domain.model.MealDraft
 import com.celllock.app.domain.model.MealType
 import com.celllock.app.domain.model.NutritionTargets
+import com.celllock.app.food.QuickMeal
+import com.celllock.app.food.QuickMeals
 import com.celllock.app.ui.components.MascotSpeechBubble
 import com.celllock.app.ui.theme.BrandVermilion
 import com.celllock.app.ui.theme.InkMuted
@@ -84,7 +87,8 @@ fun MealCaptureDialog(
     initialType: MealType,
     dateKey: String,
     autoListen: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    preset: QuickMeal? = null
 ) {
     val context = LocalContext.current
     val container = remember(context) { (context.applicationContext as CellLockAppProvider).appContainer }
@@ -95,9 +99,18 @@ fun MealCaptureDialog(
     val mascotName = "Meek"
 
     var type by remember { mutableStateOf(initialType) }
-    var text by remember { mutableStateOf("") }
-    var phase by remember { mutableStateOf(CapturePhase.INPUT) }
-    var draft by remember { mutableStateOf<MealDraft?>(null) }
+    var text by remember { mutableStateOf(preset?.rawText.orEmpty()) }
+    var phase by remember { mutableStateOf(if (preset != null) CapturePhase.RESULT else CapturePhase.INPUT) }
+    var draft by remember { mutableStateOf(preset?.draft()) }
+    /** Set while the draft comes from a saved quick meal: its values are fixed, no AI re-analysis. */
+    var quick by remember { mutableStateOf(preset) }
+
+    fun applyQuick(q: QuickMeal) {
+        quick = q
+        text = q.rawText
+        draft = q.draft()
+        phase = CapturePhase.RESULT
+    }
     var saving by remember { mutableStateOf(false) }
 
     fun analyze() {
@@ -136,6 +149,7 @@ fun MealCaptureDialog(
 
     val textFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) {
+        if (preset != null) return@LaunchedEffect
         if (autoListen) listen() else runCatching {
             kotlinx.coroutines.delay(250)
             textFocus.requestFocus()
@@ -184,7 +198,7 @@ fun MealCaptureDialog(
                             .background(if (sel) InkPrimary else PaperSubtle)
                             .clickable(enabled = phase != CapturePhase.ANALYZING) {
                                 type = t
-                                if (phase == CapturePhase.RESULT) analyze()
+                                if (phase == CapturePhase.RESULT && quick == null) analyze()
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     )
@@ -239,6 +253,17 @@ fun MealCaptureDialog(
                                 .fillMaxWidth()
                                 .focusRequester(textFocus)
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            "⚡ ATAJOS",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+                            color = InkPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        QuickMeals.ALL.forEach { q ->
+                            QuickMealRow(quickMeal = q, onClick = { applyQuick(q) })
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                     }
 
                     CapturePhase.ANALYZING -> {
@@ -284,7 +309,10 @@ fun MealCaptureDialog(
 
                 CapturePhase.RESULT -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = { phase = CapturePhase.INPUT },
+                        onClick = {
+                            quick = null
+                            phase = CapturePhase.INPUT
+                        },
                         enabled = !saving,
                         modifier = Modifier
                             .weight(1f)
@@ -407,6 +435,13 @@ private fun DraftResult(
             CompareRow("Grasas", totals.fat, mealTarget.fat, "g", false)
             CompareRow("Azúcar", totals.sugar, mealTarget.sugar, "g", true)
             CompareRow("Fibra", totals.fiber, mealTarget.fiber, "g", false)
+            com.celllock.app.ui.components.MicronutrientPanel(
+                facts = totals,
+                targets = targets,
+                itemsWithData = draft.items.count { it.facts.hasMicros },
+                itemsTotal = draft.items.size,
+                caption = "con esta comida"
+            )
         }
     }
 }
@@ -450,3 +485,51 @@ private fun CompareRow(label: String, value: Double, target: Double, unit: Strin
 }
 
 private fun fmt(v: Double): String = if (v >= 10) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
+
+/** Compact pick row for a saved quick meal (shake, etc.): one tap fills the whole meal. */
+@Composable
+fun QuickMealRow(quickMeal: QuickMeal, onClick: () -> Unit, modifier: Modifier = Modifier, actionLabel: String = "Usar") {
+    val t = quickMeal.totals
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(PaperSubtle)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(PaperWhite),
+            contentAlignment = Alignment.Center
+        ) { Text(quickMeal.emoji, fontSize = 20.sp) }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                quickMeal.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = InkPrimary,
+                maxLines = 1
+            )
+            Text(
+                "${t.kcal.roundToInt()} kcal · P ${fmt(t.protein)} · C ${fmt(t.carbs)} · G ${fmt(t.fat)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFont),
+                color = InkSecondary,
+                maxLines = 1
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            "+ $actionLabel",
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFont, fontWeight = FontWeight.Bold),
+            color = PaperWhite,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(InkPrimary)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+    }
+}

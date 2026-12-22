@@ -625,7 +625,9 @@ data class MealItemEntity(
     val fat: Double,
     val sugar: Double,
     val fiber: Double,
-    val recognized: Boolean = true
+    val recognized: Boolean = true,
+    /** Micronutrients, see [com.celllock.app.domain.model.Micronutrient.encode]. */
+    val micros: String = ""
 )
 
 /** Query projection: meal item joined with its meal's date and type. */
@@ -642,7 +644,8 @@ data class MealItemRow(
     val fat: Double,
     val sugar: Double,
     val fiber: Double,
-    val recognized: Boolean
+    val recognized: Boolean,
+    val micros: String = ""
 )
 
 /** Query projection: calories per day. */

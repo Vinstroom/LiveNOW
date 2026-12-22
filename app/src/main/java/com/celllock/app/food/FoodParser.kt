@@ -23,7 +23,7 @@ data class FoodInfo(
     val isDrink: Boolean = false
 ) {
     fun factsFor(grams: Double): NutritionFacts =
-        NutritionFacts(kcal, protein, carbs, fat, sugar, fiber) * (grams / 100.0)
+        NutritionFacts(kcal, protein, carbs, fat, sugar, fiber, FoodMicros.PER_100G[name].orEmpty()) * (grams / 100.0)
 }
 
 /**

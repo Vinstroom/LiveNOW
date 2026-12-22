@@ -5,6 +5,7 @@ import com.celllock.app.domain.model.AiCoachConfig
 import com.celllock.app.domain.model.MealDraft
 import com.celllock.app.domain.model.MealItem
 import com.celllock.app.domain.model.MealType
+import com.celllock.app.domain.model.Micronutrient
 import com.celllock.app.domain.model.NutritionFacts
 import com.celllock.app.domain.model.NutritionRules
 import com.celllock.app.domain.model.NutritionTargets
@@ -97,6 +98,9 @@ object MealAnalyzer {
             appendLine("Respondé SOLO con JSON válido, sin texto extra ni markdown, con este formato exacto:")
             appendLine("{\"items\":[{\"name\":\"Huevo frito\",\"quantity\":3,\"unit\":\"u.\",\"grams\":150,\"kcal\":294,\"protein_g\":20.4,\"carbs_g\":1.2,\"fat_g\":22.5,\"sugar_g\":0.6,\"fiber_g\":0}],\"comment\":\"...\"}")
             appendLine("Los valores numéricos son el TOTAL de ese ítem (no por 100 g). 'unit' puede ser u., g, ml, vaso, taza, cda, cdita, plato, porción.")
+            appendLine("Además, en cada ítem agregá \"micros\": un objeto con los micronutrientes TOTALES de ese ítem (valores típicos de tablas como USDA o etiquetas argentinas), usando SOLO estas claves y unidades:")
+            appendLine(Micronutrient.entries.joinToString(", ") { "${it.id} (${it.unit})" } + ".")
+            appendLine("Incluí todas las que puedas estimar con razonable confianza y omití las que no sepas; no inventes. Ej: \"micros\":{\"sodium\":372,\"calcium\":84,\"vit_a\":240,\"b12\":1.3,\"sat_fat\":6.3}")
             appendLine("En 'comment' (máx 2 oraciones cortas, unas 40 palabras, sin cortar la frase) compará esta comida con lo que le corresponde según su perfil físico y lo que ya comió hoy: si le faltó proteína, si se pasó de azúcar o calorías, y un consejo concreto.")
             appendLine()
             appendLine("Perfil físico (balanza): ${targets.profileLabel}. Objetivo: ${targets.goal.label}.")
@@ -112,12 +116,12 @@ object MealAnalyzer {
             .put("model", modelId)
             .put("messages", messages)
             .put("temperature", 0.2)
-            .put("max_tokens", 1500)
+            .put("max_tokens", 4000)
 
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 40_000
+            readTimeout = 60_000
             doOutput = true
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "application/json")
@@ -153,6 +157,13 @@ object MealAnalyzer {
         data class Failed(val reason: String) : AiResult
     }
 
+    internal fun parseMicros(json: JSONObject?): Map<String, Double> {
+        if (json == null) return emptyMap()
+        return Micronutrient.entries.mapNotNull { m ->
+            json.optDouble(m.id).takeIf { !it.isNaN() && it >= 0.0 }?.let { m.id to it }
+        }.toMap()
+    }
+
     /** Lenient: takes the JSON between the first '{' and the last '}'. */
     internal fun parseDraft(content: String): MealDraft? {
         val start = content.indexOf('{')
@@ -176,7 +187,8 @@ object MealAnalyzer {
                     carbs = num("carbs_g", "carbs"),
                     fat = num("fat_g", "fat"),
                     sugar = num("sugar_g", "sugar"),
-                    fiber = num("fiber_g", "fiber")
+                    fiber = num("fiber_g", "fiber"),
+                    micros = parseMicros(o.optJSONObject("micros"))
                 ),
                 recognized = true
             )

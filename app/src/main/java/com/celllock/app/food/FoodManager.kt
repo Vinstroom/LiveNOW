@@ -14,6 +14,7 @@ import com.celllock.app.domain.model.Meal
 import com.celllock.app.domain.model.MealDraft
 import com.celllock.app.domain.model.MealItem
 import com.celllock.app.domain.model.MealType
+import com.celllock.app.domain.model.Micronutrient
 import com.celllock.app.domain.model.NutritionFacts
 import com.celllock.app.domain.model.NutritionRules
 import com.celllock.app.domain.model.NutritionTargets
@@ -213,7 +214,10 @@ class FoodManager(
                         quantity = row.quantity,
                         unit = row.unit,
                         grams = row.grams,
-                        facts = NutritionFacts(row.kcal, row.protein, row.carbs, row.fat, row.sugar, row.fiber),
+                        facts = NutritionFacts(
+                            row.kcal, row.protein, row.carbs, row.fat, row.sugar, row.fiber,
+                            Micronutrient.decode(row.micros)
+                        ),
                         recognized = row.recognized
                     )
                 }
@@ -233,7 +237,8 @@ class FoodManager(
         fat = facts.fat,
         sugar = facts.sugar,
         fiber = facts.fiber,
-        recognized = recognized
+        recognized = recognized,
+        micros = Micronutrient.encode(facts.micros)
     )
 
     companion object {

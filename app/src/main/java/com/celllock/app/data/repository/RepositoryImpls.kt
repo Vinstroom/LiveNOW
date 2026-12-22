@@ -1,5 +1,7 @@
 package com.celllock.app.data.repository
 
+import com.celllock.app.scale.BodyCompositionCalculator
+
 import androidx.room.withTransaction
 import com.celllock.app.data.gamification.GamificationEngine
 import com.celllock.app.data.local.AppSessionLogEntity
@@ -658,12 +660,17 @@ class ScaleRepositoryImpl(private val db: CellLockDatabase) : ScaleRepository {
         dao.upsertProfile(profile.toEntity())
     }
 
+    // Body composition is always recomputed from the stored raw weight + impedance, so every
+    // screen uses the current (OKOK) formulas and the current profile.
     override fun observeWeightRecords(): Flow<List<WeightRecord>> {
-        return dao.observeWeightRecords().map { list -> list.map { it.toDomain() } }
+        return combine(dao.observeWeightRecords(), observeProfile()) { list, profile ->
+            list.map { BodyCompositionCalculator.recompute(it.toDomain(), profile) }
+        }
     }
 
     override suspend fun getRecentWeightRecords(limit: Int): List<WeightRecord> {
-        return dao.getRecentWeightRecords(limit).map { it.toDomain() }
+        val profile = getProfile()
+        return dao.getRecentWeightRecords(limit).map { BodyCompositionCalculator.recompute(it.toDomain(), profile) }
     }
 
     override suspend fun saveWeightRecord(record: WeightRecord): Long {

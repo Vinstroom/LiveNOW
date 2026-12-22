@@ -6,45 +6,67 @@ import com.celllock.app.domain.model.MascotMood
 import com.celllock.app.scale.BodyCompositionCalculator
 import com.celllock.app.scale.OkokBleParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScaleAndCoachTest {
 
-    @Test
-    fun okokBleParser_parsesChipseaV20FrameWithWeightAndImpedance() {
-        // 0xCA 0x20 0x0B ... weight=75.4kg (0x02F2 = 754 / 10), impedance=485.0 ohm (0x12F2 = 4850 / 10)
-        val raw = byteArrayOf(
-            0xCA.toByte(), 0x20, 0x0B,
-            0x00, 0x00, 0x00, 0x00,
-            0x01, 0x01, 0x10,
-            0x02, 0xF2.toByte(), // 754 -> 75.4 kg
-            0x12, 0xF2.toByte(), // 4850 -> 485.0 ohm
-            0x00
-        )
-        val parsed = OkokBleParser.parseRawFrame(raw)
-        assertNotNull(parsed)
-        assertEquals(75.4, parsed!!.weightKg, 0.05)
-        assertEquals(485.0, parsed.impedanceOhm, 0.5)
-        assertTrue(parsed.isStabilized)
+    private fun v20Payload(flags: Int, weightRaw: Int, impedanceRaw: Int): ByteArray {
+        val data = ByteArray(19)
+        data[6] = flags.toByte()
+        data[8] = (weightRaw shr 8).toByte(); data[9] = weightRaw.toByte()
+        data[10] = (impedanceRaw shr 8).toByte(); data[11] = impedanceRaw.toByte()
+        var checksum = 0x20
+        for (i in 0 until 12) checksum = checksum xor (data[i].toInt() and 0xFF)
+        data[12] = checksum.toByte()
+        return data
     }
 
     @Test
-    fun okokBleParser_parsesOkokC0BroadcastViaAndroidCompanyIdSplit() {
-        // Android splits first 2 bytes [0xC0, 0x05] into companyId = 0x05C0
-        val companyId = 0x05C0
-        val payloadAfterCompanyId = byteArrayOf(
-            0x1D, 0x6A, // 7530 -> 75.3 kg
+    fun okokBleParser_parsesV20FinalFrameWithWeightAndImpedance() {
+        val parsed = OkokBleParser.parseManufacturerData(0x20CA, v20Payload(0x01, 754, 4850))
+        assertNotNull(parsed)
+        assertEquals(75.4, parsed!!.weightKg, 0.001)
+        assertEquals(485.0, parsed.impedanceOhm, 0.001)
+        assertTrue(parsed.isStabilized)
+        assertTrue(parsed.verified)
+    }
+
+    @Test
+    fun okokBleParser_v20UsesFlagDividerAndMarksNonFinalFrames() {
+        val parsed = OkokBleParser.parseManufacturerData(0x20CA, v20Payload(0x04, 7536, 0))
+        assertNotNull(parsed)
+        assertEquals(75.36, parsed!!.weightKg, 0.001)
+        assertEquals(0.0, parsed.impedanceOhm, 0.001)
+        assertFalse(parsed.isStabilized)
+    }
+
+    @Test
+    fun okokBleParser_rejectsV20FrameWithBadChecksum() {
+        val data = v20Payload(0x01, 754, 4850)
+        data[12] = (data[12].toInt() xor 0x5A).toByte()
+        assertNull(OkokBleParser.parseManufacturerData(0x20CA, data))
+    }
+
+    @Test
+    fun okokBleParser_parsesC0BroadcastAndChecksEmbeddedMac() {
+        val payload = byteArrayOf(
+            0x02, 0xF1.toByte(), // 753 -> 75.3 kg (attrib resolution /10)
             0x13, 0x88.toByte(), // 5000 -> 500.0 ohm
             0x00, 0x01,
-            0x01 // locked/final
+            0x01, // stable, kg, /10
+            0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0x01, 0x02, 0x03
         )
-        val parsed = OkokBleParser.parseManufacturerData(companyId, payloadAfterCompanyId)
+        val parsed = OkokBleParser.parseManufacturerData(0x05C0, payload, "AA:BB:CC:01:02:03")
         assertNotNull(parsed)
-        assertEquals(75.3, parsed!!.weightKg, 0.05)
-        assertEquals(500.0, parsed.impedanceOhm, 0.5)
+        assertEquals(75.3, parsed!!.weightKg, 0.001)
+        assertEquals(500.0, parsed.impedanceOhm, 0.001)
         assertTrue(parsed.isStabilized)
+        assertTrue(parsed.verified)
+        assertFalse(OkokBleParser.parseManufacturerData(0x05C0, payload, "11:22:33:44:55:66")!!.verified)
     }
 
     @Test

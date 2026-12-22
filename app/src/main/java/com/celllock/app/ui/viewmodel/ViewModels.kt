@@ -368,7 +368,8 @@ class ScaleViewModel(
 
     fun startBleScan(onSaved: (WeightRecord, xpEarned: Int) -> Unit) {
         refreshBluetoothPermissions()
-        bleScanner.startScan { parsed, deviceName, mac ->
+        val pairedMac = uiState.value.profile.pairedScaleMac
+        bleScanner.startScan(pairedMac = pairedMac) { parsed, deviceName, mac ->
             viewModelScope.launch {
                 val profile = scaleRepository.getProfile()
                 if (!mac.isNullOrBlank() && mac != profile.pairedScaleMac) {

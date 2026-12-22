@@ -40,4 +40,18 @@ class BodyReportTest {
         assertEquals(22.0 * 1.78 * 1.78, report.idealWeightKg, 0.01)
         assertEquals(report.idealWeightKg - 70.0, report.weightControlKg, 0.01)
     }
+
+    @Test
+    fun `impedance weigh-ins use the OKOK app regressions`() {
+        val p = BodyProfile(heightCm = 175f, age = 25, isMale = true)
+        val record = BodyCompositionCalculator.calculate(66.0, 600.0, p)
+        // OKOK: fat mass = 175*-0.3315 + 66*0.6216 + 25*0.0183 + 600*0.0085 + 22.554 = 11.12 kg
+        assertEquals(16.9, record.bodyFatPercent, 0.05)
+        assertEquals(51.7, record.muscleMassKg, 0.05)
+        assertEquals(56.2, record.waterPercent, 0.05)
+        assertEquals(1675, record.bmrKcal)
+        val again = BodyCompositionCalculator.recompute(record.copy(id = 7, bodyFatPercent = 99.0), p)
+        assertEquals(7L, again.id)
+        assertEquals(16.9, again.bodyFatPercent, 0.05)
+    }
 }

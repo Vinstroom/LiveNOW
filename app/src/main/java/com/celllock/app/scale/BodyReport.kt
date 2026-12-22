@@ -90,9 +90,12 @@ object BodyReportCalculator {
         val musclePct = if (record.musclePercent > 0) record.musclePercent else muscleKg / w * 100.0
         val bone = record.boneMassKg
         val subcutaneous = bf * (if (male) 0.898 else 0.876)
-        val skeletal = (musclePct * 0.595).coerceIn(20.0, 65.0)
-        val proteinKg = (lean - waterKg - bone).coerceAtLeast(w * 0.08)
-        val proteinPct = (proteinKg / w * 100.0).coerceIn(8.0, 28.0)
+        val imp = record.impedanceOhm
+        val okok = if (imp > 0.0) OkokBodyFormulas(age, male, heightCm) else null
+        val skeletal = okok?.skeletalMusclePercent(w, imp) ?: (musclePct * 0.595).coerceIn(20.0, 65.0)
+        val proteinPct = okok?.proteinPercent(w, imp)
+            ?: ((lean - waterKg - bone).coerceAtLeast(w * 0.08) / w * 100.0).coerceIn(8.0, 28.0)
+        val proteinKg = w * proteinPct / 100.0
         val bmr = if (record.bmrKcal > 0) record.bmrKcal.toDouble() else 0.0
 
         // Ranges (OKOK / Chipsea standard tables, simplified)
@@ -131,8 +134,9 @@ object BodyReportCalculator {
 
         // Metabolic age: real age nudged by how far fat and BMR are from the standard.
         val bfMid = (bfT[0] + bfT[1]) / 2.0
-        val metabolicAge = (age + (bf - bfMid) * 0.6 - (bmr - bmrStd) / 25.0)
-            .roundToInt().coerceIn((age - 15).coerceAtLeast(12), age + 20).toDouble()
+        val metabolicAge = okok?.bodyAge(w, imp)?.toDouble()
+            ?: (age + (bf - bfMid) * 0.6 - (bmr - bmrStd) / 25.0)
+                .roundToInt().coerceIn((age - 15).coerceAtLeast(12), age + 20).toDouble()
 
         val idealWeight = 22.0 * h * h
         val fatLevel = when {
@@ -154,7 +158,7 @@ object BodyReportCalculator {
         score -= if (muscleLevel == 0) (muscleT[0] - muscleKg) * 1.5 else 0.0
         score -= if (record.visceralFat > 9) (record.visceralFat - 9) * 2.0 else 0.0
         score -= if (waterPct < waterT[0]) (waterT[0] - waterPct) * 0.8 else 0.0
-        val bodyScore = score.coerceIn(40.0, 100.0).roundToInt().toDouble()
+        val bodyScore = (okok?.score(w, imp) ?: score.coerceIn(40.0, 100.0)).roundToInt().toDouble()
 
         val obesity = when {
             bmi < 18.5 -> "Bajo peso"
